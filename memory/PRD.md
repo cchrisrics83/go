@@ -30,7 +30,9 @@ Makan Makan
 - **Rainy weather** (soft): Exclude non-sheltered carpark places
 - **Craving** (soft, fallback to all if no match): Aircon → aircon places, Chinese → chinese cravings, Nice Coffee → coffee cravings
 
-## What's Been Implemented (2025-02-xx)
+## What's Been Implemented
+
+### Phase 1 - MVP (2025-02)
 - ✅ Colorful spin wheel (canvas + framer-motion)
 - ✅ Filter panel: transport, weather, craving, group size
 - ✅ Real-time filter count (eligible places shown)
@@ -43,10 +45,30 @@ Makan Makan
 - ✅ Responsive layout (mobile + desktop)
 - ✅ Marquee banner, food photo strip
 
+### Phase 2 - Team Vote + Admin (2026-02)
+- ✅ Removed "Nice Coffee" craving option
+- ✅ Added "Any Place" craving option (bypasses craving filter, default)
+- ✅ Team Vote Mode: select 2 places → create shareable vote link
+- ✅ Vote page (/vote/:voteId): 5-min countdown, anonymous voting, live results, winner announcement
+- ✅ Anti-double-vote via localStorage
+- ✅ Admin Panel (/admin): add/edit/delete custom places (no auth)
+- ✅ Image upload via Emergent Object Storage (proper storage API)
+- ✅ Dynamic places: custom places from MongoDB merged with static list in spin wheel
+- ✅ "Manage Places" admin link on home page
+
 ## API Endpoints
 - `POST /api/ai-recommend` - Streaming AI recommendation (SSE)
 - `POST /api/share` - Save result to MongoDB, return share_id
 - `GET /api/result/{share_id}` - Fetch shared result
+- `GET /api/places` - Get custom places from MongoDB
+- `POST /api/admin/places` - Add a custom place
+- `PUT /api/admin/places/{id}` - Update a custom place
+- `DELETE /api/admin/places/{id}` - Delete a custom place
+- `POST /api/admin/upload` - Upload place image to object storage
+- `GET /api/files/{path}` - Serve image from object storage
+- `POST /api/vote/create` - Create a 5-min team vote session (2 options)
+- `GET /api/vote/{vote_id}` - Fetch vote state (auto-closes expired)
+- `POST /api/vote/{vote_id}/cast` - Cast anonymous vote
 
 ## Prioritized Backlog
 
@@ -55,15 +77,16 @@ Makan Makan
 - [x] All filter logic
 - [x] AI recommendation
 - [x] Share features
+- [x] Team Vote Mode
+- [x] Admin Panel + Image Upload
+- [x] Dynamic places from MongoDB
 
 ### P1 (Next)
+- [ ] Singapore weather API auto-detection
 - [ ] User history / "what did we pick last time?"
-- [ ] Weekly place rotation suggestion
-- [ ] Add more places via admin panel
 
 ### P2 (Future)
-- [ ] Weather auto-detection (Singapore weather API)
-- [ ] Vote/poll mode (let the group vote before spinning)
+- [ ] Weekly place rotation suggestion
 - [ ] Map integration to show distances
 - [ ] Push notification for lunch reminder
 
