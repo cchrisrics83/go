@@ -1,9 +1,138 @@
-import React, { useState, useMemo, useRef } from 'react';
-import { motion } from 'framer-motion';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Link } from 'react-router-dom';
+import { X, Copy, MessageCircle, ExternalLink, CheckCircle, Users, Settings2 } from 'lucide-react';
+import { toast } from 'sonner';
+import axios from 'axios';
 import SpinWheel from '@/components/SpinWheel';
 import FilterPanel from '@/components/FilterPanel';
 import ResultModal from '@/components/ResultModal';
 import { filterPlaces, ALL_PLACES } from '@/constants/places';
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const API = `${BACKEND_URL}/api`;
+
+function VoteStartModal({ eligiblePlaces, filters, onClose }) {
+  const [selected, setSelected] = useState([]);
+  const [creating, setCreating] = useState(false);
+  const [voteLink, setVoteLink] = useState('');
+
+  const togglePlace = (place) => {
+    const isSelected = selected.find(p => p.id === place.id);
+    if (isSelected) {
+      setSelected(selected.filter(p => p.id !== place.id));
+    } else if (selected.length < 2) {
+      setSelected([...selected, place]);
+    }
+  };
+
+  const handleCreate = async () => {
+    if (selected.length !== 2 || creating) return;
+    setCreating(true);
+    try {
+      const { data } = await axios.post(`${API}/vote/create`, { options: selected, filters });
+      setVoteLink(`${window.location.origin}/vote/${data.vote_id}`);
+    } catch {
+      toast.error('Failed to create vote. Try again!');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const copyLink = () => {
+    navigator.clipboard.writeText(voteLink);
+    toast.success('Vote link copied!');
+  };
+
+  const shareWhatsApp = () => {
+    window.open(`https://wa.me/?text=${encodeURIComponent(`Makan time! Vote for our lunch spot: ${voteLink}`)}`, '_blank');
+  };
+
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}
+      onClick={e => e.target === e.currentTarget && onClose()}>
+      <motion.div initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 60, opacity: 0 }}
+        className="bg-white rounded-t-3xl sm:rounded-3xl w-full sm:max-w-lg shadow-2xl flex flex-col max-h-[90vh]"
+        data-testid="vote-start-modal">
+
+        <div className="flex items-center justify-between p-5 border-b border-gray-100">
+          <div>
+            <h2 style={{ fontFamily: 'Fredoka, sans-serif' }} className="text-2xl font-bold text-[#FF5722]">Team Vote Mode</h2>
+            <p className="text-xs text-gray-500 mt-0.5">Pick 2 options to put to the vote!</p>
+          </div>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1" data-testid="vote-modal-close"><X size={20} /></button>
+        </div>
+
+        {!voteLink ? (
+          <>
+            <div className="flex-1 overflow-y-auto p-5">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-xs font-semibold uppercase tracking-widest text-gray-400">{eligiblePlaces.length} eligible places</p>
+                <span className={`text-xs font-bold px-3 py-1 rounded-full ${selected.length === 2 ? 'bg-green-100 text-green-700' : 'bg-orange-50 text-[#FF5722]'}`}>
+                  {selected.length}/2 selected
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {eligiblePlaces.map(place => {
+                  const isSelected = !!selected.find(p => p.id === place.id);
+                  const isDisabled = !isSelected && selected.length === 2;
+                  return (
+                    <button key={place.id} onClick={() => togglePlace(place)} disabled={isDisabled}
+                      data-testid={`vote-pick-${place.id}`}
+                      className={`rounded-2xl p-3 text-left border-2 transition-all text-sm font-semibold
+                        ${isSelected ? 'border-[#FF5722] bg-orange-50 text-[#FF5722]' : 'border-gray-100 bg-gray-50 text-gray-700 hover:border-gray-300'}
+                        ${isDisabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
+                      <div className="flex items-center gap-2">
+                        <div className={`w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center
+                          ${isSelected ? 'border-[#FF5722] bg-[#FF5722]' : 'border-gray-300'}`}>
+                          {isSelected && <CheckCircle size={10} className="text-white" strokeWidth={3} />}
+                        </div>
+                        <span className="truncate leading-tight">{place.name}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="p-5 border-t border-gray-100">
+              <button onClick={handleCreate} disabled={selected.length !== 2 || creating}
+                data-testid="vote-start-btn"
+                className="w-full bg-[#FF5722] text-white rounded-2xl py-3.5 font-bold text-sm hover:bg-[#E64A19] disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                {creating ? 'Creating Vote...' : selected.length < 2 ? `Pick ${2 - selected.length} more place${2 - selected.length > 1 ? 's' : ''}` : 'Start Team Vote!'}
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="p-5 space-y-4">
+            <div className="text-center py-2">
+              <p className="text-4xl mb-2">🎉</p>
+              <h3 style={{ fontFamily: 'Fredoka, sans-serif' }} className="text-xl font-bold text-[#1A1A1A]">Vote Room Created!</h3>
+              <p className="text-sm text-gray-500 mt-1">Share the link. Voting lasts 5 minutes!</p>
+            </div>
+            <div className="bg-gray-50 rounded-2xl p-4 flex items-center gap-3 border border-gray-200">
+              <p className="flex-1 text-xs text-gray-600 truncate font-mono">{voteLink}</p>
+              <button onClick={copyLink} className="text-[#FF5722] hover:opacity-70 flex-shrink-0" data-testid="copy-vote-link">
+                <Copy size={18} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button onClick={shareWhatsApp} data-testid="vote-whatsapp-share"
+                className="flex items-center justify-center gap-2 bg-[#25D366] text-white rounded-2xl py-3 font-bold text-sm hover:opacity-90">
+                <MessageCircle size={16} /> WhatsApp
+              </button>
+              <a href={voteLink} target="_blank" rel="noopener noreferrer" data-testid="vote-open-link"
+                className="flex items-center justify-center gap-2 bg-[#FF5722] text-white rounded-2xl py-3 font-bold text-sm hover:bg-[#E64A19]">
+                <ExternalLink size={16} /> Open Vote
+              </a>
+            </div>
+          </div>
+        )}
+      </motion.div>
+    </motion.div>
+  );
+}
 
 const Marquee = () => (
   <div className="marquee-container bg-[#FF5722] text-white py-2.5">
@@ -17,17 +146,25 @@ const Marquee = () => (
 
 export default function Home() {
   const [weather, setWeather] = useState('sunny');
-  const [craving, setCraving] = useState('aircon');
+  const [craving, setCraving] = useState('any');
   const [hasCar, setHasCar] = useState(true);
   const [groupSize, setGroupSize] = useState('small');
   const [isSpinning, setIsSpinning] = useState(false);
   const [currentWinner, setCurrentWinner] = useState(null);
   const [showResult, setShowResult] = useState(false);
+  const [customPlaces, setCustomPlaces] = useState([]);
+  const [showVoteModal, setShowVoteModal] = useState(false);
   const wheelRef = useRef(null);
 
+  useEffect(() => {
+    axios.get(`${API}/places`).then(({ data }) => {
+      setCustomPlaces(data.custom_places || []);
+    }).catch(() => {});
+  }, []);
+
   const { places: eligiblePlaces, error: filterError } = useMemo(
-    () => filterPlaces(weather, craving, hasCar, groupSize),
-    [weather, craving, hasCar, groupSize]
+    () => filterPlaces(weather, craving, hasCar, groupSize, customPlaces),
+    [weather, craving, hasCar, groupSize, customPlaces]
   );
 
   const handleSpin = async () => {
@@ -44,7 +181,8 @@ export default function Home() {
     }
   };
 
-  const displayPlaces = eligiblePlaces.length > 0 ? eligiblePlaces : ALL_PLACES.slice(0, 12);
+  const allMergedPlaces = useMemo(() => [...ALL_PLACES, ...customPlaces], [customPlaces]);
+  const displayPlaces = eligiblePlaces.length > 0 ? eligiblePlaces : allMergedPlaces.slice(0, 12);
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FFF9F0', fontFamily: 'Figtree, sans-serif' }}>
@@ -118,13 +256,22 @@ export default function Home() {
                   {eligiblePlaces.length} {eligiblePlaces.length === 1 ? 'place' : 'places'} in the spin!
                 </p>
               )}
+
+              <button
+                onClick={() => eligiblePlaces.length >= 2 && setShowVoteModal(true)}
+                disabled={isSpinning || eligiblePlaces.length < 2}
+                data-testid="team-vote-btn"
+                className="flex items-center gap-2 text-[#FF5722] border-2 border-[#FF5722] rounded-full px-5 py-2 font-bold text-sm hover:bg-orange-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                <Users size={15} /> Team Vote Mode
+              </button>
             </div>
           </motion.div>
         </div>
       </div>
 
       {/* Food photo strip */}
-      <div className="mt-4 pb-8 px-4 max-w-5xl mx-auto">
+      <div className="mt-4 pb-4 px-4 max-w-5xl mx-auto">
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 opacity-80">
           {[
             "https://images.pexels.com/photos/33675909/pexels-photo-33675909.jpeg?auto=compress&cs=tinysrgb&w=300",
@@ -140,12 +287,29 @@ export default function Home() {
         </div>
       </div>
 
+      {/* Admin link */}
+      <div className="text-center pb-6">
+        <Link to="/admin" className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-600 transition-colors" data-testid="admin-link">
+          <Settings2 size={12} /> Manage Places
+        </Link>
+      </div>
+
       <ResultModal
         isOpen={showResult}
         winner={currentWinner}
         filters={{ weather, craving, hasCar, groupSize }}
         onClose={() => setShowResult(false)}
       />
+
+      <AnimatePresence>
+        {showVoteModal && (
+          <VoteStartModal
+            eligiblePlaces={eligiblePlaces}
+            filters={{ weather, craving, hasCar, groupSize }}
+            onClose={() => setShowVoteModal(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

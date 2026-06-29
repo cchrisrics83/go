@@ -38,8 +38,8 @@ export const ALL_PLACES = [
   { id: "tianfu_mala", name: "Tianfu Ren Jia Mala", category: "Walking Distance", aircon: false, shelter: "sheltered", cravings: ["chinese"], noCar: false, groupLargeOk: false, description: "Spicy Sichuan mala heaven! The ultimate mala experience right in the neighbourhood!", imageKey: "chinese" },
 ];
 
-export function filterPlaces(weather, craving, hasCar, groupSize) {
-  let places = [...ALL_PLACES];
+export function filterPlaces(weather, craving, hasCar, groupSize, extraPlaces = []) {
+  let places = [...ALL_PLACES, ...extraPlaces];
 
   if (!hasCar) {
     places = places.filter(p => p.noCar);
@@ -67,7 +67,7 @@ export function filterPlaces(weather, craving, hasCar, groupSize) {
     coffee: p => p.cravings.includes('coffee'),
   };
 
-  if (craving && cravingFilters[craving]) {
+  if (craving && craving !== 'any' && cravingFilters[craving]) {
     const filtered = places.filter(cravingFilters[craving]);
     if (filtered.length > 0) places = filtered;
   }
@@ -75,6 +75,12 @@ export function filterPlaces(weather, craving, hasCar, groupSize) {
   return { places, error: null };
 }
 
+const BACKEND_URL_FOR_IMAGES = process.env.REACT_APP_BACKEND_URL || '';
+
 export function getPlaceImage(place) {
+  if (place?.imageUrl) {
+    if (place.imageUrl.startsWith('/api/')) return `${BACKEND_URL_FOR_IMAGES}${place.imageUrl}`;
+    return place.imageUrl;
+  }
   return PLACE_IMAGES[place?.imageKey] || PLACE_IMAGES.hawker;
 }

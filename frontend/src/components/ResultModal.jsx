@@ -111,7 +111,7 @@ export default function ResultModal({ isOpen, winner, filters, onClose }) {
   const groupLabel = { small: '1–3 pax', medium: '4–6 pax', large: '>6 pax' }[filters?.groupSize] || '';
   const transportLabel = filters?.hasCar ? 'By Car' : 'Walking';
   const weatherLabel = { sunny: 'Sunny', cloudy: 'Cloudy', rainy: 'Rainy' }[filters?.weather] || '';
-  const cravingLabel = { aircon: 'Aircon', chinese: 'Chinese', coffee: 'Nice Coffee' }[filters?.craving] || '';
+  const cravingLabel = { aircon: 'Aircon', chinese: 'Chinese', any: 'Any Place' }[filters?.craving] || '';
 
   if (!winner) return null;
 

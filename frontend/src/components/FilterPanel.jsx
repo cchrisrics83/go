@@ -1,5 +1,5 @@
 import React from 'react';
-import { Car, PersonStanding, Sun, Cloud, CloudRain, Snowflake, UtensilsCrossed, Coffee, Users, AlertCircle, CheckCircle } from 'lucide-react';
+import { Car, PersonStanding, Sun, Cloud, CloudRain, Snowflake, UtensilsCrossed, Shuffle, Users, AlertCircle, CheckCircle } from 'lucide-react';
 
 const FilterButton = ({ active, onClick, icon: Icon, label, testId, disabled }) => (
   <button
@@ -36,9 +36,9 @@ export default function FilterPanel({ weather, setWeather, craving, setCraving, 
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-[#5C5C5C] mb-3">What are you craving?</p>
         <div className="flex gap-2 flex-wrap">
+          <FilterButton active={craving === 'any'} onClick={() => !disabled && setCraving('any')} icon={Shuffle} label="Any Place" testId="filter-craving-any" disabled={disabled} />
           <FilterButton active={craving === 'aircon'} onClick={() => !disabled && setCraving('aircon')} icon={Snowflake} label="Aircon" testId="filter-craving-aircon" disabled={disabled} />
           <FilterButton active={craving === 'chinese'} onClick={() => !disabled && setCraving('chinese')} icon={UtensilsCrossed} label="Chinese" testId="filter-craving-chinese" disabled={disabled} />
-          <FilterButton active={craving === 'coffee'} onClick={() => !disabled && setCraving('coffee')} icon={Coffee} label="Nice Coffee" testId="filter-craving-coffee" disabled={disabled} />
         </div>
       </div>
 

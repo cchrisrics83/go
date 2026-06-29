@@ -3,6 +3,8 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { Toaster } from "sonner";
 import Home from "@/pages/Home";
 import SharedResult from "@/pages/SharedResult";
+import VotePage from "@/pages/VotePage";
+import AdminPanel from "@/pages/AdminPanel";
 
 function App() {
   return (
@@ -11,6 +13,8 @@ function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/share/:shareId" element={<SharedResult />} />
+          <Route path="/vote/:voteId" element={<VotePage />} />
+          <Route path="/admin" element={<AdminPanel />} />
         </Routes>
       </BrowserRouter>
       <Toaster position="top-center" richColors />

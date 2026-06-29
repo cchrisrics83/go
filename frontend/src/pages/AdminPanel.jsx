@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Plus, Pencil, Trash2, X, Check, Upload, Snowflake, UtensilsCrossed, Coffee, Soup } from 'lucide-react';
+import { ArrowLeft, Plus, Pencil, Trash2, X, Check, Upload, Snowflake, UtensilsCrossed, Soup } from 'lucide-react';
 import { toast } from 'sonner';
 import { ALL_PLACES, PLACE_IMAGES } from '@/constants/places';
 
@@ -13,21 +13,26 @@ const CATEGORIES = ['Carpark Sheltered (Aircon)', 'Carpark Sheltered (No Aircon)
 const CRAVING_OPTIONS = [
   { value: 'aircon', label: 'Aircon', icon: Snowflake },
   { value: 'chinese', label: 'Chinese', icon: UtensilsCrossed },
-  { value: 'coffee', label: 'Nice Coffee', icon: Coffee },
   { value: 'hawker', label: 'Hawker', icon: Soup },
 ];
 
-const resizeImage = (file) => new Promise((resolve) => {
+const getDisplayUrl = (url) => {
+  if (!url) return null;
+  if (url.startsWith('/api/')) return `${BACKEND_URL}${url}`;
+  return url;
+};
+
+const resizeToBlob = (file) => new Promise((resolve) => {
   const canvas = document.createElement('canvas');
   const img = new Image();
   img.onload = () => {
-    const ratio = Math.min(1, Math.min(800 / img.width, 600 / img.height));
+    const ratio = Math.min(1, 1200 / img.width, 900 / img.height);
     canvas.width = Math.round(img.width * ratio);
     canvas.height = Math.round(img.height * ratio);
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-    resolve(canvas.toDataURL('image/jpeg', 0.75));
+    canvas.toBlob(resolve, 'image/jpeg', 0.85);
   };
-  img.onerror = () => resolve('');
+  img.onerror = () => resolve(null);
   img.src = URL.createObjectURL(file);
 });
 
@@ -35,8 +40,9 @@ const defaultForm = { name: '', category: CATEGORIES[0], aircon: true, shelter: 
 
 function PlaceForm({ place, onSave, onClose }) {
   const [form, setForm] = useState(place ? { name: place.name, category: place.category, aircon: place.aircon, shelter: place.shelter, cravings: place.cravings, noCar: place.noCar, groupLargeOk: place.groupLargeOk, description: place.description, imageUrl: place.imageUrl || '' } : defaultForm);
-  const [preview, setPreview] = useState(place?.imageUrl || '');
+  const [preview, setPreview] = useState(place?.imageUrl ? getDisplayUrl(place.imageUrl) : '');
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const toggle = (field) => setForm(f => ({ ...f, [field]: !f[field] }));
   const toggleCraving = (val) => setForm(f => ({ ...f, cravings: f.cravings.includes(val) ? f.cravings.filter(c => c !== val) : [...f.cravings, val] }));
@@ -44,9 +50,20 @@ function PlaceForm({ place, onSave, onClose }) {
   const handleImage = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const dataUrl = await resizeImage(file);
-    setPreview(dataUrl);
-    setForm(f => ({ ...f, imageUrl: dataUrl }));
+    setUploading(true);
+    try {
+      const blob = await resizeToBlob(file);
+      if (!blob) throw new Error('Processing failed');
+      const formData = new FormData();
+      formData.append('file', blob, file.name || 'image.jpg');
+      const { data } = await axios.post(`${API}/admin/upload`, formData);
+      setPreview(`${BACKEND_URL}${data.url}`);
+      setForm(f => ({ ...f, imageUrl: data.url }));
+    } catch {
+      toast.error('Image upload failed. Try again!');
+    } finally {
+      setUploading(false);
+    }
   };
 
   const handleSave = async () => {
@@ -151,9 +168,9 @@ function PlaceForm({ place, onSave, onClose }) {
           <div>
             <label className="text-xs font-semibold uppercase tracking-widest text-gray-500 block mb-2">Place Image</label>
             <label className="flex items-center gap-2 border-2 border-dashed border-gray-300 rounded-xl p-4 cursor-pointer hover:border-[#FF5722] hover:bg-orange-50 transition-colors" data-testid="form-image-upload">
-              <Upload size={18} className="text-gray-400" />
-              <span className="text-sm text-gray-500">Click to upload image (auto-resized)</span>
-              <input type="file" accept="image/*" onChange={handleImage} className="hidden" />
+              <Upload size={18} className={uploading ? 'text-[#FF5722] animate-pulse' : 'text-gray-400'} />
+              <span className="text-sm text-gray-500">{uploading ? 'Uploading...' : 'Click to upload image (auto-resized)'}</span>
+              <input type="file" accept="image/*" onChange={handleImage} disabled={uploading} className="hidden" />
             </label>
             {preview && (
               <div className="mt-2 relative w-full h-32 rounded-xl overflow-hidden">
@@ -275,7 +292,7 @@ export default function AdminPanel() {
               <div key={place.id} className="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 hover:shadow-md transition-shadow" data-testid={`place-card-${place.id}`}>
                 <div className="h-32 overflow-hidden bg-gray-100">
                   {place.imageUrl ? (
-                    <img src={place.imageUrl} alt={place.name} className="w-full h-full object-cover" />
+                    <img src={getDisplayUrl(place.imageUrl)} alt={place.name} className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-3xl">🍜</div>
                   )}
