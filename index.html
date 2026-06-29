@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Makan Makan - Lunch Decision Wheel</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Landing Page -->
+        <section id="landing" class="page active">
+            <div class="landing-content">
+                <div class="landing-header">
+                    <h1 class="app-title">🍜 Makan Makan 🍜</h1>
+                    <p class="app-tagline">Cannot decide lunch? Let the wheel choose lah!</p>
+                </div>
+                
+                <div class="food-collage">
+                    <div class="food-item">🍲</div>
+                    <div class="food-item">🍛</div>
+                    <div class="food-item">🍚</div>
+                    <div class="food-item">🥘</div>
+                    <div class="food-item">🍜</div>
+                    <div class="food-item">🥟</div>
+                    <div class="food-item">🍱</div>
+                    <div class="food-item">🍝</div>
+                    <div class="food-item">🍕</div>
+                    <div class="food-item">🥗</div>
+                </div>
+                
+                <button class="btn btn-primary btn-large" onclick="goToPreferences()">
+                    Spin for Lunch 🎡
+                </button>
+            </div>
+        </section>
+
+        <!-- Preference Section -->
+        <section id="preferences" class="page">
+            <div class="preferences-container">
+                <h2>What's your vibe today?</h2>
+                
+                <div class="preference-grid">
+                    <!-- Weather -->
+                    <div class="preference-card">
+                        <label for="weather">☀️ Weather Today</label>
+                        <select id="weather" class="selector">
+                            <option value="">Select weather...</option>
+                            <option value="sunny">Sunny ☀️</option>
+                            <option value="rainy">Rainy 🌧️</option>
+                            <option value="very-hot">Very Hot 🔥</option>
+                            <option value="cloudy">Cloudy ☁️</option>
+                        </select>
+                    </div>
+
+                    <!-- Craving -->
+                    <div class="preference-card">
+                        <label for="craving">😋 What are you craving?</label>
+                        <select id="craving" class="selector">
+                            <option value="">Select craving...</option>
+                            <option value="thai">Thai Food 🌶️</option>
+                            <option value="hawker">Hawker Food 🍜</option>
+                            <option value="kopitiam">Kopitiam Food ☕</option>
+                            <option value="mall">Shopping Mall Food 🏬</option>
+                            <option value="mala">Mala / Chinese Food 🔥</option>
+                            <option value="chicken-rice">Chicken Rice 🍗</option>
+                            <option value="delivery">Delivery 🛵</option>
+                            <option value="anything">Anything (Surprise me!) 🎲</option>
+                        </select>
+                    </div>
+
+                    <!-- Carpool -->
+                    <div class="preference-card">
+                        <label for="carpool">🚗 Carpool Available?</label>
+                        <select id="carpool" class="selector">
+                            <option value="">Select option...</option>
+                            <option value="yes">Yes, we have car 🚗</option>
+                            <option value="no">No car, walking only 🚶</option>
+                        </select>
+                    </div>
+
+                    <!-- Group Size -->
+                    <div class="preference-card">
+                        <label for="group-size">👥 Group Size</label>
+                        <select id="group-size" class="selector">
+                            <option value="">Select group size...</option>
+                            <option value="1-2">1–2 pax 👤</option>
+                            <option value="3-4">3–4 pax 👥</option>
+                            <option value="5-6">5–6 pax 👥👥</option>
+                            <option value="7+">More than 6 pax 👥👥👥</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="preferences-actions">
+                    <button class="btn btn-secondary" onclick="backToLanding()">Back</button>
+                    <button class="btn btn-primary" onclick="goToWheel()">Find My Lunch Options 🎡</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Wheel Section -->
+        <section id="wheel" class="page">
+            <div class="wheel-container">
+                <h2 id="wheel-title">Spin the Makan Wheel!</h2>
+                <p id="loading-text" class="loading-text"></p>
+                
+                <div class="wheel-wrapper">
+                    <canvas id="wheelCanvas" width="400" height="400"></canvas>
+                    <div class="wheel-pointer">▼</div>
+                </div>
+                
+                <button id="spinBtn" class="btn btn-primary btn-large" onclick="spinWheel()">Spin the Makan Wheel 🎡</button>
+            </div>
+        </section>
+
+        <!-- Result Section -->
+        <section id="result" class="page">
+            <div class="result-container">
+                <div class="confetti-container" id="confetti"></div>
+                
+                <h2>Today's Lunch Pick!</h2>
+                
+                <div class="result-card">
+                    <div class="result-emoji" id="resultEmoji">🍜</div>
+                    <h3 id="resultPlace">Restaurant Name</h3>
+                    
+                    <div class="result-reason" id="resultReason">
+                        Perfect choice for your preferences!
+                    </div>
+                    
+                    <div class="badges" id="resultBadges">
+                        <!-- Badges will be added here -->
+                    </div>
+                    
+                    <p class="result-message" id="resultMessage">Steady lah, lunch settled!</p>
+                </div>
+                
+                <div class="result-actions">
+                    <button class="btn btn-secondary" onclick="shareResult()">Share Lunch Pick 📤</button>
+                    <button class="btn btn-primary" onclick="spinAgain()">Spin Again 🎡</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script src="data.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
