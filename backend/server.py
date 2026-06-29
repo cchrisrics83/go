@@ -5,10 +5,12 @@ from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
+import random
 from pathlib import Path
 from pydantic import BaseModel
+from typing import List, Optional
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from emergentintegrations.llm.chat import LlmChat, UserMessage, TextDelta, StreamDone
 
 ROOT_DIR = Path(__file__).parent
@@ -24,6 +26,7 @@ logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
 
+# ---- Models ----
 class AIRecommendRequest(BaseModel):
     weather: str
     craving: str
@@ -33,12 +36,31 @@ class AIRecommendRequest(BaseModel):
     place_description: str
     place_category: str
 
-
 class ShareRequest(BaseModel):
     winner: dict
     filters: dict
     ai_text: str
 
+class PlaceCreate(BaseModel):
+    name: str
+    category: str
+    aircon: bool
+    shelter: str
+    cravings: List[str]
+    noCar: bool
+    groupLargeOk: bool
+    description: str
+    imageUrl: Optional[str] = ""
+
+class VoteCreateRequest(BaseModel):
+    options: List[dict]
+    filters: dict
+
+class VoteCastRequest(BaseModel):
+    option_index: int
+
+
+# ---- Original Endpoints ----
 
 @api_router.get("/")
 async def root():
@@ -96,13 +118,8 @@ async def ai_recommend(request: AIRecommendRequest):
 @api_router.post("/share")
 async def create_share(request: ShareRequest):
     share_id = str(uuid.uuid4())[:8]
-    doc = {
-        "share_id": share_id,
-        "winner": request.winner,
-        "filters": request.filters,
-        "ai_text": request.ai_text,
-        "created_at": datetime.now(timezone.utc).isoformat()
-    }
+    doc = {"share_id": share_id, "winner": request.winner, "filters": request.filters,
+           "ai_text": request.ai_text, "created_at": datetime.now(timezone.utc).isoformat()}
     await db.shared_results.insert_one(doc)
     return {"share_id": share_id}
 
@@ -113,6 +130,104 @@ async def get_result(share_id: str):
     if not doc:
         raise HTTPException(status_code=404, detail="Shared result not found")
     return doc
+
+
+# ---- Custom Places Endpoints ----
+
+@api_router.get("/places")
+async def get_custom_places():
+    places = await db.custom_places.find({}, {"_id": 0}).to_list(1000)
+    return {"custom_places": places}
+
+
+@api_router.post("/admin/places")
+async def create_place(place: PlaceCreate):
+    place_id = str(uuid.uuid4())[:8]
+    doc = {"id": place_id, **place.model_dump(), "imageKey": "custom",
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.custom_places.insert_one(doc)
+    return {k: v for k, v in doc.items() if k != "_id"}
+
+
+@api_router.put("/admin/places/{place_id}")
+async def update_place(place_id: str, place: PlaceCreate):
+    result = await db.custom_places.update_one({"id": place_id}, {"$set": place.model_dump()})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Place not found")
+    updated = await db.custom_places.find_one({"id": place_id}, {"_id": 0})
+    return updated
+
+
+@api_router.delete("/admin/places/{place_id}")
+async def delete_place(place_id: str):
+    result = await db.custom_places.delete_one({"id": place_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Place not found")
+    return {"message": "Place deleted successfully"}
+
+
+# ---- Vote Endpoints ----
+
+@api_router.post("/vote/create")
+async def create_vote(request: VoteCreateRequest):
+    if len(request.options) != 2:
+        raise HTTPException(status_code=400, detail="Exactly 2 options required")
+    vote_id = str(uuid.uuid4())[:8]
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=5)
+    doc = {
+        "vote_id": vote_id,
+        "options": [{"place": opt, "votes": 0} for opt in request.options],
+        "filters": request.filters,
+        "created_at": now.isoformat(),
+        "expires_at": expires_at.isoformat(),
+        "status": "active",
+        "winner_index": None,
+    }
+    await db.votes.insert_one(doc)
+    return {k: v for k, v in doc.items() if k != "_id"}
+
+
+@api_router.get("/vote/{vote_id}")
+async def get_vote(vote_id: str):
+    doc = await db.votes.find_one({"vote_id": vote_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Vote not found")
+
+    # Auto-close if expired
+    if doc["status"] == "active":
+        expires = datetime.fromisoformat(doc["expires_at"])
+        if datetime.now(timezone.utc) > expires:
+            v0, v1 = doc["options"][0]["votes"], doc["options"][1]["votes"]
+            winner_index = 0 if v0 >= v1 else 1 if v1 > v0 else random.randint(0, 1)
+            await db.votes.update_one(
+                {"vote_id": vote_id},
+                {"$set": {"status": "ended", "winner_index": winner_index}}
+            )
+            doc["status"] = "ended"
+            doc["winner_index"] = winner_index
+    return doc
+
+
+@api_router.post("/vote/{vote_id}/cast")
+async def cast_vote(vote_id: str, request: VoteCastRequest):
+    doc = await db.votes.find_one({"vote_id": vote_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Vote not found")
+    if doc["status"] != "active":
+        raise HTTPException(status_code=400, detail="Vote has ended")
+    expires = datetime.fromisoformat(doc["expires_at"])
+    if datetime.now(timezone.utc) > expires:
+        raise HTTPException(status_code=400, detail="Vote has expired")
+    if request.option_index not in [0, 1]:
+        raise HTTPException(status_code=400, detail="Invalid option index")
+
+    await db.votes.update_one(
+        {"vote_id": vote_id},
+        {"$inc": {f"options.{request.option_index}.votes": 1}}
+    )
+    updated = await db.votes.find_one({"vote_id": vote_id}, {"_id": 0})
+    return {k: v for k, v in updated.items() if k != "_id"}
 
 
 app.include_router(api_router)
