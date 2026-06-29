@@ -1,6 +1,28 @@
-// Test IDs for the home / landing feature. Naming follows the directive
-// in ./auth.js (keys camelCase, values kebab-case `<feature>-<element>`).
-
 export const HOME = {
-	emergentLink: 'home-emergent-link',
+  emergentLink: 'home-emergent-link',
+  appTitle: 'app-title',
+  spinButton: 'spin-button',
+  spinWheelContainer: 'spin-wheel-container',
+  filterPanel: 'filter-panel',
+  filterCarYes: 'filter-car-yes',
+  filterCarNo: 'filter-car-no',
+  filterWeatherSunny: 'filter-weather-sunny',
+  filterWeatherCloudy: 'filter-weather-cloudy',
+  filterWeatherRainy: 'filter-weather-rainy',
+  filterCravingAircon: 'filter-craving-aircon',
+  filterCravingChinese: 'filter-craving-chinese',
+  filterCravingCoffee: 'filter-craving-coffee',
+  filterGroupSmall: 'filter-group-small',
+  filterGroupMedium: 'filter-group-medium',
+  filterGroupLarge: 'filter-group-large',
+  filterCountDisplay: 'filter-count-display',
+  resultModal: 'result-modal',
+  resultModalContent: 'result-modal-content',
+  resultModalClose: 'result-modal-close',
+  resultPlaceName: 'result-place-name',
+  aiRecommendation: 'ai-recommendation',
+  aiText: 'ai-text',
+  shareWhatsappBtn: 'share-whatsapp-btn',
+  shareCopyLinkBtn: 'share-copy-link-btn',
+  spinAgainBtn: 'spin-again-btn',
 };
