@@ -41,26 +41,26 @@ export const ALL_PLACES = [
 export function filterPlaces(weather, craving, hasCar, groupSize, extraPlaces = []) {
   let places = [...ALL_PLACES, ...extraPlaces];
 
+  // Hard filter: No car → only walkable places
   if (!hasCar) {
     places = places.filter(p => p.noCar);
   }
 
-  if (groupSize === 'large') {
-    places = places.filter(p => p.groupLargeOk);
+  // Weather hard filters
+  if (weather === 'rainy') {
+    // Only sheltered carpark (with or without aircon)
+    places = places.filter(p => p.shelter !== 'none');
+  } else if (weather === 'sunny') {
+    // Only aircon places
+    places = places.filter(p => p.aircon === true);
   }
+  // Cloudy: no weather restriction — all eligible options
 
   if (places.length === 0) {
-    const msg = !hasCar && groupSize === 'large'
-      ? 'Walao! Cannot walk with such a big group lah! Need a car, or shrink your group size.'
-      : 'No options match these filters! Try adjusting your selections.';
-    return { places: [], error: msg };
+    return { places: [], error: 'No options match these filters! Try adjusting your selections.' };
   }
 
-  if (weather === 'rainy') {
-    const sheltered = places.filter(p => p.shelter !== 'none');
-    if (sheltered.length > 0) places = sheltered;
-  }
-
+  // Craving soft filter (falls back to all if no matches)
   const cravingFilters = {
     aircon: p => p.aircon === true,
     chinese: p => p.cravings.includes('chinese'),
