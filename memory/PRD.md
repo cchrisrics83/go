@@ -72,8 +72,13 @@ Makan Makan
 
 ## Prioritized Backlog
 
-### P0 (Done)
-- [x] Core spin wheel
+### Phase 3 - Weather Auto-detect + History (2026-02)
+- ✅ Singapore weather auto-detection via data.gov.sg 2-hr forecast (Queenstown area)
+- ✅ No manual weather toggle — shows Auto badge with description + area
+- ✅ Removed "What are you craving?" filter section entirely
+- ✅ Lunch history: last 5 spins stored in localStorage, shown as "Past Picks" strip
+- ✅ Wheel pointer flipped to point south (into the wheel from above)
+- ✅ Fixed `/api/ai-recommend` missing route decorator (404 regression fix)
 - [x] All filter logic
 - [x] AI recommendation
 - [x] Share features

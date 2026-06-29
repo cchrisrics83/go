@@ -157,6 +157,9 @@ async def get_weather():
 @api_router.get("/")
 async def root():
     return {"message": "Makan Makan API is running!"}
+
+
+@api_router.post("/ai-recommend")
 async def ai_recommend(request: AIRecommendRequest):
     async def generate():
         try:
