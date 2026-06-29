@@ -107,14 +107,56 @@ class VoteCastRequest(BaseModel):
     option_index: int
 
 
+# ---- Singapore Weather ----
+
+def map_forecast_to_weather(forecast: str) -> str:
+    if not forecast:
+        return "cloudy"
+    f = forecast.lower()
+    if any(k in f for k in ["rain", "shower", "thunder", "drizzle", "storm"]):
+        return "rainy"
+    if any(k in f for k in ["fair", "sunny", "hot", "warm"]):
+        return "sunny"
+    return "cloudy"
+
+
+@api_router.get("/weather")
+async def get_weather():
+    try:
+        resp = http_requests.get(
+            "https://api-open.data.gov.sg/v2/real-time/api/two-hr-forecast",
+            timeout=8,
+        )
+        data = resp.json()
+        forecasts = data["data"]["items"][0]["forecasts"]
+        target_areas = ["Queenstown", "Bukit Merah"]
+        forecast_str, matched_area = None, "Singapore"
+        for area_name in target_areas:
+            for f in forecasts:
+                if f["area"] == area_name:
+                    forecast_str = f["forecast"]
+                    matched_area = area_name
+                    break
+            if forecast_str:
+                break
+        if not forecast_str and forecasts:
+            forecast_str = forecasts[0]["forecast"]
+            matched_area = forecasts[0]["area"]
+        weather = map_forecast_to_weather(forecast_str)
+        return {"weather": weather, "description": forecast_str or "Unknown", "area": matched_area}
+    except Exception as e:
+        logger.error(f"Weather API error: {e}")
+        return {"weather": "cloudy", "description": "Unable to detect", "area": "Singapore"}
+
+
+
+
 # ---- Original Endpoints ----
+
 
 @api_router.get("/")
 async def root():
     return {"message": "Makan Makan API is running!"}
-
-
-@api_router.post("/ai-recommend")
 async def ai_recommend(request: AIRecommendRequest):
     async def generate():
         try:

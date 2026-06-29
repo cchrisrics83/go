@@ -145,7 +145,7 @@ const SpinWheel = forwardRef(({ places }, ref) => {
               <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.35" />
             </filter>
           </defs>
-          <polygon points="14,2 2,34 26,34" fill="#FF5722" stroke="white" strokeWidth="2.5" filter="url(#ptrShadow)" />
+          <polygon points="14,34 2,2 26,2" fill="#FF5722" stroke="white" strokeWidth="2.5" filter="url(#ptrShadow)" />
         </svg>
       </div>
 

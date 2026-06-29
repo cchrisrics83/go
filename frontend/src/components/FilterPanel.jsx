@@ -1,5 +1,5 @@
 import React from 'react';
-import { Car, PersonStanding, Sun, Cloud, CloudRain, Snowflake, UtensilsCrossed, Shuffle, Users, AlertCircle, CheckCircle } from 'lucide-react';
+import { Car, PersonStanding, Sun, Cloud, CloudRain, Users, AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
 
 const FilterButton = ({ active, onClick, icon: Icon, label, testId, disabled }) => (
   <button
@@ -13,9 +13,38 @@ const FilterButton = ({ active, onClick, icon: Icon, label, testId, disabled }) 
   </button>
 );
 
-export default function FilterPanel({ weather, setWeather, craving, setCraving, hasCar, setHasCar, groupSize, setGroupSize, eligibleCount, filterError, disabled }) {
+const WEATHER_CONFIG = {
+  sunny: { icon: Sun, label: 'Sunny', color: 'text-amber-500', bg: 'bg-amber-50 border-amber-100' },
+  cloudy: { icon: Cloud, label: 'Cloudy', color: 'text-slate-400', bg: 'bg-slate-50 border-slate-100' },
+  rainy: { icon: CloudRain, label: 'Rainy', color: 'text-blue-500', bg: 'bg-blue-50 border-blue-100' },
+};
+
+export default function FilterPanel({ weather, weatherInfo, weatherLoading, hasCar, setHasCar, groupSize, setGroupSize, eligibleCount, filterError, disabled }) {
+  const wc = WEATHER_CONFIG[weather] || WEATHER_CONFIG.cloudy;
+  const WeatherIcon = wc.icon;
+
   return (
     <div className="bg-white rounded-3xl p-5 shadow-sm border border-black/5 space-y-5" data-testid="filter-panel">
+
+      {/* Auto-detected weather */}
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-widest text-[#5C5C5C] mb-3">Today's Weather</p>
+        <div className={`flex items-center gap-3 rounded-2xl px-4 py-3 border ${wc.bg}`} data-testid="weather-auto-display">
+          {weatherLoading
+            ? <Loader2 size={20} className="text-gray-400 animate-spin" />
+            : <WeatherIcon size={20} className={wc.color} />
+          }
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold text-gray-800">{weatherLoading ? 'Detecting...' : wc.label}</p>
+            {weatherInfo && !weatherLoading && (
+              <p className="text-xs text-gray-400 truncate">{weatherInfo.description} · {weatherInfo.area}</p>
+            )}
+          </div>
+          <span className="text-xs text-white bg-gray-400 px-2 py-0.5 rounded-full font-semibold flex-shrink-0">Auto</span>
+        </div>
+      </div>
+
+      {/* Transport */}
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-[#5C5C5C] mb-3">How are you getting there?</p>
         <div className="flex gap-2 flex-wrap">
@@ -24,24 +53,7 @@ export default function FilterPanel({ weather, setWeather, craving, setCraving, 
         </div>
       </div>
 
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-[#5C5C5C] mb-3">How's the weather?</p>
-        <div className="flex gap-2 flex-wrap">
-          <FilterButton active={weather === 'sunny'} onClick={() => !disabled && setWeather('sunny')} icon={Sun} label="Sunny" testId="filter-weather-sunny" disabled={disabled} />
-          <FilterButton active={weather === 'cloudy'} onClick={() => !disabled && setWeather('cloudy')} icon={Cloud} label="Cloudy" testId="filter-weather-cloudy" disabled={disabled} />
-          <FilterButton active={weather === 'rainy'} onClick={() => !disabled && setWeather('rainy')} icon={CloudRain} label="Rainy" testId="filter-weather-rainy" disabled={disabled} />
-        </div>
-      </div>
-
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-[#5C5C5C] mb-3">What are you craving?</p>
-        <div className="flex gap-2 flex-wrap">
-          <FilterButton active={craving === 'any'} onClick={() => !disabled && setCraving('any')} icon={Shuffle} label="Any Place" testId="filter-craving-any" disabled={disabled} />
-          <FilterButton active={craving === 'aircon'} onClick={() => !disabled && setCraving('aircon')} icon={Snowflake} label="Aircon" testId="filter-craving-aircon" disabled={disabled} />
-          <FilterButton active={craving === 'chinese'} onClick={() => !disabled && setCraving('chinese')} icon={UtensilsCrossed} label="Chinese" testId="filter-craving-chinese" disabled={disabled} />
-        </div>
-      </div>
-
+      {/* Group Size */}
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-[#5C5C5C] mb-3">Group Size?</p>
         <div className="flex gap-2 flex-wrap">

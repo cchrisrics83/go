@@ -38,7 +38,7 @@ export const ALL_PLACES = [
   { id: "tianfu_mala", name: "Tianfu Ren Jia Mala", category: "Walking Distance", aircon: false, shelter: "sheltered", cravings: ["chinese"], noCar: false, groupLargeOk: false, description: "Spicy Sichuan mala heaven! The ultimate mala experience right in the neighbourhood!", imageKey: "chinese" },
 ];
 
-export function filterPlaces(weather, craving, hasCar, groupSize, extraPlaces = []) {
+export function filterPlaces(weather, hasCar, groupSize, extraPlaces = []) {
   let places = [...ALL_PLACES, ...extraPlaces];
 
   // Hard filter: No car → only walkable places
@@ -48,28 +48,14 @@ export function filterPlaces(weather, craving, hasCar, groupSize, extraPlaces = 
 
   // Weather hard filters
   if (weather === 'rainy') {
-    // Only sheltered carpark (with or without aircon)
     places = places.filter(p => p.shelter !== 'none');
   } else if (weather === 'sunny') {
-    // Only aircon places
     places = places.filter(p => p.aircon === true);
   }
-  // Cloudy: no weather restriction — all eligible options
+  // Cloudy: no restriction
 
   if (places.length === 0) {
     return { places: [], error: 'No options match these filters! Try adjusting your selections.' };
-  }
-
-  // Craving soft filter (falls back to all if no matches)
-  const cravingFilters = {
-    aircon: p => p.aircon === true,
-    chinese: p => p.cravings.includes('chinese'),
-    coffee: p => p.cravings.includes('coffee'),
-  };
-
-  if (craving && craving !== 'any' && cravingFilters[craving]) {
-    const filtered = places.filter(cravingFilters[craving]);
-    if (filtered.length > 0) places = filtered;
   }
 
   return { places, error: null };

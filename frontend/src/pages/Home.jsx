@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { X, Copy, MessageCircle, ExternalLink, CheckCircle, Users, Settings2 } from 'lucide-react';
+import { X, Copy, MessageCircle, ExternalLink, CheckCircle, Users, Settings2, History } from 'lucide-react';
 import { toast } from 'sonner';
 import axios from 'axios';
 import SpinWheel from '@/components/SpinWheel';
@@ -11,6 +11,15 @@ import { filterPlaces, ALL_PLACES } from '@/constants/places';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
+
+function formatHistoryDate(iso) {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const diffDays = Math.floor(diffMs / 86400000);
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return new Date(iso).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' });
+}
 
 function VoteStartModal({ eligiblePlaces, filters, onClose }) {
   const [selected, setSelected] = useState([]);
@@ -145,8 +154,9 @@ const Marquee = () => (
 );
 
 export default function Home() {
-  const [weather, setWeather] = useState('sunny');
-  const [craving, setCraving] = useState('any');
+  const [weather, setWeather] = useState('cloudy');
+  const [weatherInfo, setWeatherInfo] = useState(null);
+  const [weatherLoading, setWeatherLoading] = useState(true);
   const [hasCar, setHasCar] = useState(true);
   const [groupSize, setGroupSize] = useState('small');
   const [isSpinning, setIsSpinning] = useState(false);
@@ -154,8 +164,23 @@ export default function Home() {
   const [showResult, setShowResult] = useState(false);
   const [customPlaces, setCustomPlaces] = useState([]);
   const [showVoteModal, setShowVoteModal] = useState(false);
+  const [history, setHistory] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('makan_history') || '[]'); }
+    catch { return []; }
+  });
   const wheelRef = useRef(null);
 
+  // Auto-detect Singapore weather
+  useEffect(() => {
+    axios.get(`${API}/weather`).then(({ data }) => {
+      setWeather(data.weather);
+      setWeatherInfo({ description: data.description, area: data.area });
+    }).catch(() => {
+      setWeather('cloudy');
+    }).finally(() => setWeatherLoading(false));
+  }, []);
+
+  // Fetch custom places
   useEffect(() => {
     axios.get(`${API}/places`).then(({ data }) => {
       setCustomPlaces(data.custom_places || []);
@@ -163,8 +188,8 @@ export default function Home() {
   }, []);
 
   const { places: eligiblePlaces, error: filterError } = useMemo(
-    () => filterPlaces(weather, craving, hasCar, groupSize, customPlaces),
-    [weather, craving, hasCar, groupSize, customPlaces]
+    () => filterPlaces(weather, hasCar, groupSize, customPlaces),
+    [weather, hasCar, groupSize, customPlaces]
   );
 
   const handleSpin = async () => {
@@ -176,6 +201,17 @@ export default function Home() {
     try {
       await wheelRef.current.spin(winnerIndex);
       setShowResult(true);
+      // Record in lunch history
+      const entry = {
+        id: Date.now(),
+        place: { name: winner.name, category: winner.category, imageKey: winner.imageKey, imageUrl: winner.imageUrl || '' },
+        date: new Date().toISOString(),
+      };
+      setHistory(prev => {
+        const updated = [entry, ...prev].slice(0, 5);
+        localStorage.setItem('makan_history', JSON.stringify(updated));
+        return updated;
+      });
     } finally {
       setIsSpinning(false);
     }
@@ -222,8 +258,9 @@ export default function Home() {
             className="order-1 lg:order-2"
           >
             <FilterPanel
-              weather={weather} setWeather={setWeather}
-              craving={craving} setCraving={setCraving}
+              weather={weather}
+              weatherInfo={weatherInfo}
+              weatherLoading={weatherLoading}
               hasCar={hasCar} setHasCar={setHasCar}
               groupSize={groupSize} setGroupSize={setGroupSize}
               eligibleCount={eligiblePlaces.length}
@@ -270,6 +307,29 @@ export default function Home() {
         </div>
       </div>
 
+      {/* Lunch History */}
+      <AnimatePresence>
+        {history.length > 0 && (
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+            className="mt-2 mb-2 px-4 max-w-5xl mx-auto">
+            <div className="flex items-center gap-2 mb-2">
+              <History size={13} className="text-gray-400" />
+              <p className="text-xs font-semibold uppercase tracking-widest text-gray-400">Past Picks</p>
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {history.map((entry) => (
+                <div key={entry.id}
+                  className="flex-shrink-0 bg-white rounded-2xl px-3 py-2.5 border border-gray-100 shadow-sm min-w-[110px]"
+                  data-testid="history-entry">
+                  <p className="text-xs font-bold text-gray-800 truncate">{entry.place.name}</p>
+                  <p className="text-xs text-gray-400 mt-0.5">{formatHistoryDate(entry.date)}</p>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Food photo strip */}
       <div className="mt-4 pb-4 px-4 max-w-5xl mx-auto">
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 opacity-80">
@@ -297,7 +357,7 @@ export default function Home() {
       <ResultModal
         isOpen={showResult}
         winner={currentWinner}
-        filters={{ weather, craving, hasCar, groupSize }}
+        filters={{ weather, hasCar, groupSize }}
         onClose={() => setShowResult(false)}
       />
 
@@ -305,7 +365,7 @@ export default function Home() {
         {showVoteModal && (
           <VoteStartModal
             eligiblePlaces={eligiblePlaces}
-            filters={{ weather, craving, hasCar, groupSize }}
+            filters={{ weather, hasCar, groupSize }}
             onClose={() => setShowVoteModal(false)}
           />
         )}

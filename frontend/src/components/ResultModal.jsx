@@ -36,7 +36,7 @@ export default function ResultModal({ isOpen, winner, filters, onClose }) {
         signal: abortRef.current.signal,
         body: JSON.stringify({
           weather: filters.weather,
-          craving: filters.craving,
+          craving: 'any',
           has_car: filters.hasCar,
           group_size: filters.groupSize,
           place_name: winner.name,
@@ -111,7 +111,6 @@ export default function ResultModal({ isOpen, winner, filters, onClose }) {
   const groupLabel = { small: '1–3 pax', medium: '4–6 pax', large: '>6 pax' }[filters?.groupSize] || '';
   const transportLabel = filters?.hasCar ? 'By Car' : 'Walking';
   const weatherLabel = { sunny: 'Sunny', cloudy: 'Cloudy', rainy: 'Rainy' }[filters?.weather] || '';
-  const cravingLabel = { aircon: 'Aircon', chinese: 'Chinese', any: 'Any Place' }[filters?.craving] || '';
 
   if (!winner) return null;
 
@@ -171,7 +170,7 @@ export default function ResultModal({ isOpen, winner, filters, onClose }) {
 
               {/* Filter summary badges */}
               <div className="flex flex-wrap gap-1.5">
-                {[weatherLabel, cravingLabel, transportLabel, groupLabel].filter(Boolean).map((tag, i) => (
+                {[weatherLabel, transportLabel, groupLabel].filter(Boolean).map((tag, i) => (
                   <span key={i} className="bg-[#FFF9F0] text-[#5C5C5C] text-xs font-semibold px-2.5 py-1 rounded-full border border-[#FFE0D0]">
                     {tag}
                   </span>
