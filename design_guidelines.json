@@ -1,0 +1,105 @@
+{
+  "theme": "Light",
+  "archetype": "6 (Vibrant Play) - Singapore Hawker Edition",
+  "typography": {
+    "heading_font": "Fredoka",
+    "body_font": "Figtree",
+    "hierarchy": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tight font-bold",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl tracking-tight font-semibold",
+      "h3": "text-xl sm:text-2xl font-medium",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm font-medium uppercase tracking-[0.2em]"
+    }
+  },
+  "colors": {
+    "background": "#FFF9F0",
+    "surface": "#FFFFFF",
+    "primary": "#FF5722",
+    "primary_hover": "#E64A19",
+    "secondary": "#4CAF50",
+    "accent_yellow": "#FFC107",
+    "accent_blue": "#03A9F4",
+    "text_primary": "#1A1A1A",
+    "text_secondary": "#5C5C5C",
+    "border": "rgba(0,0,0,0.08)",
+    "wheel_segments": [
+      "#FF5722",
+      "#4CAF50",
+      "#FFC107",
+      "#03A9F4",
+      "#E91E63",
+      "#9C27B0"
+    ]
+  },
+  "layout": {
+    "strategy": "Mobile-first, single column dominant on small screens, split 'Bento' or side-by-side on desktop (Wheel on left, Controls on right).",
+    "spacing_scale": "Generous. p-4 to p-8 for containers. gap-6 between major sections.",
+    "container_radius": "rounded-3xl"
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#FF5722] text-white rounded-full px-8 py-4 font-bold text-lg shadow-[0_8px_0_#D84315] active:shadow-[0_0px_0_#D84315] active:translate-y-2 transition-all",
+      "filter_toggle": "rounded-2xl border-2 border-transparent px-4 py-3 font-semibold transition-all data-[state=on]:bg-[#FFC107] data-[state=on]:text-black data-[state=on]:border-black/10 data-[state=off]:bg-white data-[state=off]:text-gray-600 data-[state=off]:border-gray-200 hover:bg-gray-50"
+    },
+    "cards": {
+      "base": "bg-white rounded-3xl p-6 shadow-sm border border-black/5"
+    },
+    "wheel": {
+      "wrapper": "relative w-full max-w-md mx-auto aspect-square rounded-full border-8 border-white shadow-xl overflow-hidden",
+      "indicator": "absolute top-0 left-1/2 -translate-x-1/2 -translate-y-4 w-8 h-8 rotate-180 drop-shadow-md z-10 text-[#FF5722]"
+    }
+  },
+  "motion": {
+    "hover": "transform transition-transform duration-200 hover:-translate-y-1",
+    "click": "active:scale-95",
+    "spin": "framer-motion for smooth, easing out rotation (easeOutCubic)",
+    "modal_enter": "framer-motion spring animation (stiffness: 300, damping: 25)"
+  },
+  "icons": {
+    "library": "lucide-react",
+    "style": "stroke-width 2.5, matching text color"
+  },
+  "media": {
+    "image_urls": [
+      {
+        "url": "https://images.unsplash.com/photo-1581601442673-c3370bb99d8d",
+        "category": "chicken_rice",
+        "description": "Chicken Rice serving"
+      },
+      {
+        "url": "https://images.pexels.com/photos/33675909/pexels-photo-33675909.jpeg",
+        "category": "hawker_center",
+        "description": "Bustling hawker center scene"
+      },
+      {
+        "url": "https://images.pexels.com/photos/31286788/pexels-photo-31286788.jpeg",
+        "category": "noodle_bowl",
+        "description": "Asian noodle bowl"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1555126634-323283e090fa",
+        "category": "noodle_dish",
+        "description": "Noodle dish on white bowl"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1611854064186-d8dccbccb031",
+        "category": "hawker_stall",
+        "description": "Street food stall"
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Install required dependencies: framer-motion, lucide-react, react-fast-marquee, canvas-confetti (for win effect).",
+    "Google Fonts: Add 'Fredoka' and 'Figtree' to index.html and configure tailwind to use them.",
+    "Ensure all interactive elements have data-testid attributes (e.g. data-testid='spin-button').",
+    "The UI should feel tactile and playful. Use the provided button styles (shadow offset for 3D press effect).",
+    "Implement the spin wheel using framer-motion. Calculate the rotation degree based on the selected result and add 360 * 5 (5 full spins) before stopping.",
+    "Use a vibrant Marquee at the top or bottom of the screen (e.g., 'MAKAN MAKAN • NO MORE DEBATES • TIME TO EAT').",
+    "Filters should be sticky or easily accessible, possibly using Shadcn ToggleGroup but highly customized to match the playful theme.",
+    "When a result is selected, show a beautiful Result View (Modal or Card overlaying the UI) with the food image, AI recommendation text, and a big 'Share to WhatsApp' button.",
+    "Mock the AI recommendation locally or structure a backend endpoint that can be mocked for now.",
+    "Implement the 'Shareable link' feature by updating the URL with search params or copying a mock URL to clipboard.",
+    "Do not use transparent backgrounds for text-heavy areas. Use the solid '#FFF9F0' background for the app body."
+  ]
+}
