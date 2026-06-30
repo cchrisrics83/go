@@ -41,10 +41,8 @@ export const ALL_PLACES = [
 export function filterPlaces(weather, hasCar, groupSize, extraPlaces = []) {
   let places = [...ALL_PLACES, ...extraPlaces];
 
-  // Hard filter: No car → only walkable places
-  if (!hasCar) {
-    places = places.filter(p => p.noCar);
-  }
+  // Transport filter: each selection shows its own exclusive set
+  places = places.filter(p => hasCar ? !p.noCar : p.noCar);
 
   // Weather hard filters
   if (weather === 'rainy') {
