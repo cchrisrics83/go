@@ -86,16 +86,34 @@ Makan Makan
 - [x] Admin Panel + Image Upload
 - [x] Dynamic places from MongoDB
 
+### Phase 4 - Editable Photos (2026-02)
+- ✅ All 23 built-in + custom places shown in Admin Panel with camera overlay
+- ✅ `image_overrides` MongoDB collection for static place overrides
+- ✅ `GET /api/places` returns `image_overrides` dict
+- ✅ `PUT /api/admin/places/{id}/image` updates custom OR static place images
+- ✅ Home spin wheel uses overrides immediately on next load
+
 ### P1 (Next)
-- [ ] Singapore weather API auto-detection
-- [ ] User history / "what did we pick last time?"
+- [ ] Drag-to-reorder custom places in Admin Panel
+- [ ] Weather refresh button (mid-day re-detect)
 
 ### P2 (Future)
 - [ ] Weekly place rotation suggestion
-- [ ] Map integration to show distances
+- [ ] Map integration to show distances from office
 - [ ] Push notification for lunch reminder
 
-## Next Tasks
-1. Test on mobile devices for responsiveness
-2. Add admin panel for adding new food places
-3. Consider Singapore weather API integration for auto weather detection
+## API Endpoints Summary (updated)
+- `GET /api/weather` — Singapore auto weather
+- `GET /api/places` — custom_places + image_overrides
+- `POST /api/admin/places` — add custom place
+- `PUT /api/admin/places/{id}` — edit custom place
+- `DELETE /api/admin/places/{id}` — delete custom place
+- `PUT /api/admin/places/{id}/image` — update image (any place)
+- `POST /api/admin/upload` — upload image to object storage
+- `GET /api/files/{path}` — serve image from object storage
+- `POST /api/vote/create` — create team vote session
+- `GET /api/vote/{id}` — get vote state
+- `POST /api/vote/{id}/cast` — cast anonymous vote
+- `POST /api/ai-recommend` — streaming AI recommendation (SSE)
+- `POST /api/share` — save spin result
+- `GET /api/result/{share_id}` — get shared result
