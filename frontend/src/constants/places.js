@@ -38,8 +38,8 @@ export const ALL_PLACES = [
   { id: "tianfu_mala", name: "Tianfu Ren Jia Mala", category: "Walking Distance", aircon: false, shelter: "sheltered", cravings: ["chinese"], noCar: false, groupLargeOk: false, description: "Spicy Sichuan mala heaven! The ultimate mala experience right in the neighbourhood!", imageKey: "chinese" },
 ];
 
-export function filterPlaces(weather, hasCar, groupSize, extraPlaces = []) {
-  let places = [...ALL_PLACES, ...extraPlaces];
+export function filterPlaces(weather, hasCar, groupSize, allPlaces = ALL_PLACES) {
+  let places = [...allPlaces];
 
   // Transport filter: each selection shows its own exclusive set
   places = places.filter(p => hasCar ? !p.noCar : p.noCar);

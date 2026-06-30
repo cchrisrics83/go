@@ -99,6 +99,9 @@ class PlaceCreate(BaseModel):
     description: str
     imageUrl: Optional[str] = ""
 
+class ImageUpdateRequest(BaseModel):
+    imageUrl: str
+
 class VoteCreateRequest(BaseModel):
     options: List[dict]
     filters: dict
@@ -229,7 +232,9 @@ async def get_result(share_id: str):
 @api_router.get("/places")
 async def get_custom_places():
     places = await db.custom_places.find({}, {"_id": 0}).to_list(1000)
-    return {"custom_places": places}
+    overrides_docs = await db.image_overrides.find({}, {"_id": 0}).to_list(1000)
+    image_overrides = {doc["place_id"]: doc["imageUrl"] for doc in overrides_docs}
+    return {"custom_places": places, "image_overrides": image_overrides}
 
 
 @api_router.post("/admin/places")
@@ -256,6 +261,24 @@ async def delete_place(place_id: str):
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Place not found")
     return {"message": "Place deleted successfully"}
+
+
+@api_router.put("/admin/places/{place_id}/image")
+async def update_place_image(place_id: str, data: ImageUpdateRequest):
+    # Try custom place first
+    result = await db.custom_places.update_one(
+        {"id": place_id},
+        {"$set": {"imageUrl": data.imageUrl, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    if result.matched_count > 0:
+        return {"ok": True}
+    # Static place — upsert override
+    await db.image_overrides.update_one(
+        {"place_id": place_id},
+        {"$set": {"imageUrl": data.imageUrl, "place_id": place_id, "updated_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True,
+    )
+    return {"ok": True}
 
 
 # ---- Vote Endpoints ----

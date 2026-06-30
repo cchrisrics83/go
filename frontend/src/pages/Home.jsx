@@ -163,6 +163,7 @@ export default function Home() {
   const [currentWinner, setCurrentWinner] = useState(null);
   const [showResult, setShowResult] = useState(false);
   const [customPlaces, setCustomPlaces] = useState([]);
+  const [imageOverrides, setImageOverrides] = useState({});
   const [showVoteModal, setShowVoteModal] = useState(false);
   const [history, setHistory] = useState(() => {
     try { return JSON.parse(localStorage.getItem('makan_history') || '[]'); }
@@ -180,16 +181,26 @@ export default function Home() {
     }).finally(() => setWeatherLoading(false));
   }, []);
 
-  // Fetch custom places
+  // Fetch custom places + image overrides
   useEffect(() => {
     axios.get(`${API}/places`).then(({ data }) => {
       setCustomPlaces(data.custom_places || []);
+      setImageOverrides(data.image_overrides || {});
     }).catch(() => {});
   }, []);
 
+  // Merge static places (with overrides) + custom places — must be before eligiblePlaces
+  const allMergedPlaces = useMemo(() => {
+    const staticWithOverrides = ALL_PLACES.map(p => ({
+      ...p,
+      ...(imageOverrides[p.id] ? { imageUrl: imageOverrides[p.id] } : {}),
+    }));
+    return [...staticWithOverrides, ...customPlaces];
+  }, [customPlaces, imageOverrides]);
+
   const { places: eligiblePlaces, error: filterError } = useMemo(
-    () => filterPlaces(weather, hasCar, groupSize, customPlaces),
-    [weather, hasCar, groupSize, customPlaces]
+    () => filterPlaces(weather, hasCar, groupSize, allMergedPlaces),
+    [weather, hasCar, groupSize, allMergedPlaces]
   );
 
   const handleSpin = async () => {
@@ -217,7 +228,6 @@ export default function Home() {
     }
   };
 
-  const allMergedPlaces = useMemo(() => [...ALL_PLACES, ...customPlaces], [customPlaces]);
   const displayPlaces = eligiblePlaces.length > 0 ? eligiblePlaces : allMergedPlaces.slice(0, 12);
 
   return (
