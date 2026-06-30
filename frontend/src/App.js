@@ -5,6 +5,7 @@ import Home from "@/pages/Home";
 import SharedResult from "@/pages/SharedResult";
 import VotePage from "@/pages/VotePage";
 import AdminPanel from "@/pages/AdminPanel";
+import PlacesPage from "@/pages/PlacesPage";
 
 function App() {
   return (
@@ -15,6 +16,7 @@ function App() {
           <Route path="/share/:shareId" element={<SharedResult />} />
           <Route path="/vote/:voteId" element={<VotePage />} />
           <Route path="/admin" element={<AdminPanel />} />
+          <Route path="/places" element={<PlacesPage />} />
         </Routes>
       </BrowserRouter>
       <Toaster position="top-center" richColors />

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { X, Copy, MessageCircle, ExternalLink, CheckCircle, Users, Settings2, History } from 'lucide-react';
+import { X, Copy, MessageCircle, ExternalLink, CheckCircle, Users, Settings2, History, LayoutGrid } from 'lucide-react';
 import { toast } from 'sonner';
 import axios from 'axios';
 import SpinWheel from '@/components/SpinWheel';
@@ -181,6 +181,17 @@ export default function Home() {
     }).finally(() => setWeatherLoading(false));
   }, []);
 
+  const handleWeatherRefresh = () => {
+    setWeatherLoading(true);
+    axios.get(`${API}/weather`).then(({ data }) => {
+      setWeather(data.weather);
+      setWeatherInfo({ description: data.description, area: data.area });
+      toast.success('Weather updated!');
+    }).catch(() => {
+      setWeather('cloudy');
+    }).finally(() => setWeatherLoading(false));
+  };
+
   // Fetch custom places + image overrides
   useEffect(() => {
     axios.get(`${API}/places`).then(({ data }) => {
@@ -271,6 +282,7 @@ export default function Home() {
               weather={weather}
               weatherInfo={weatherInfo}
               weatherLoading={weatherLoading}
+              onRefresh={handleWeatherRefresh}
               hasCar={hasCar} setHasCar={setHasCar}
               groupSize={groupSize} setGroupSize={setGroupSize}
               eligibleCount={eligiblePlaces.length}
@@ -312,6 +324,11 @@ export default function Home() {
               >
                 <Users size={15} /> Team Vote Mode
               </button>
+
+              <Link to="/places" data-testid="browse-places-btn"
+                className="flex items-center gap-2 text-gray-500 border border-gray-200 rounded-full px-5 py-2 font-semibold text-sm hover:bg-gray-50 transition-colors">
+                <LayoutGrid size={14} /> Browse All Places
+              </Link>
             </div>
           </motion.div>
         </div>

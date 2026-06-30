@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Response
+from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Response, Header, Depends
 from fastapi.responses import StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -7,6 +7,7 @@ import os
 import logging
 import random
 import requests as http_requests
+import jwt as pyjwt
 from pathlib import Path
 from pydantic import BaseModel
 from typing import List, Optional
@@ -71,6 +72,34 @@ async def startup_event():
         logger.info("Object storage initialized")
     except Exception as e:
         logger.warning(f"Object storage init failed at startup: {e}")
+
+
+# ---- Admin Auth ----
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'maKan987')
+JWT_SECRET = os.environ.get('JWT_SECRET', 'makan-makan-jwt-secret-2026')
+JWT_ALGORITHM = "HS256"
+
+class AdminAuthRequest(BaseModel):
+    password: str
+
+async def verify_admin(authorization: Optional[str] = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authorized")
+    token = authorization.split(" ")[1]
+    try:
+        pyjwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except pyjwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Session expired. Please log in again.")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+@api_router.post("/admin/auth")
+async def admin_login(request: AdminAuthRequest):
+    if request.password != ADMIN_PASSWORD:
+        raise HTTPException(status_code=401, detail="Incorrect password")
+    payload = {"sub": "admin", "exp": datetime.now(timezone.utc) + timedelta(hours=24)}
+    token = pyjwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    return {"token": token}
 
 
 # ---- Models ----
@@ -237,7 +266,7 @@ async def get_custom_places():
     return {"custom_places": places, "image_overrides": image_overrides}
 
 
-@api_router.post("/admin/places")
+@api_router.post("/admin/places", dependencies=[Depends(verify_admin)])
 async def create_place(place: PlaceCreate):
     place_id = str(uuid.uuid4())[:8]
     doc = {"id": place_id, **place.model_dump(), "imageKey": "custom",
@@ -246,7 +275,7 @@ async def create_place(place: PlaceCreate):
     return {k: v for k, v in doc.items() if k != "_id"}
 
 
-@api_router.put("/admin/places/{place_id}")
+@api_router.put("/admin/places/{place_id}", dependencies=[Depends(verify_admin)])
 async def update_place(place_id: str, place: PlaceCreate):
     result = await db.custom_places.update_one({"id": place_id}, {"$set": place.model_dump()})
     if result.matched_count == 0:
@@ -255,7 +284,7 @@ async def update_place(place_id: str, place: PlaceCreate):
     return updated
 
 
-@api_router.delete("/admin/places/{place_id}")
+@api_router.delete("/admin/places/{place_id}", dependencies=[Depends(verify_admin)])
 async def delete_place(place_id: str):
     result = await db.custom_places.delete_one({"id": place_id})
     if result.deleted_count == 0:
@@ -263,7 +292,7 @@ async def delete_place(place_id: str):
     return {"message": "Place deleted successfully"}
 
 
-@api_router.put("/admin/places/{place_id}/image")
+@api_router.put("/admin/places/{place_id}/image", dependencies=[Depends(verify_admin)])
 async def update_place_image(place_id: str, data: ImageUpdateRequest):
     # Try custom place first
     result = await db.custom_places.update_one(
@@ -349,7 +378,7 @@ async def cast_vote(vote_id: str, request: VoteCastRequest):
 
 ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "webp"}
 
-@api_router.post("/admin/upload")
+@api_router.post("/admin/upload", dependencies=[Depends(verify_admin)])
 async def upload_image(file: UploadFile = File(...)):
     ext = file.filename.rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else "jpg"
     if ext not in ALLOWED_EXTENSIONS:

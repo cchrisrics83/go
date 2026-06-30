@@ -2,12 +2,17 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Plus, Pencil, Trash2, X, Check, Upload, Snowflake, UtensilsCrossed, Soup, Camera } from 'lucide-react';
+import { ArrowLeft, Plus, Pencil, Trash2, X, Check, Upload, Snowflake, UtensilsCrossed, Soup, Camera, Lock, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { ALL_PLACES, getPlaceImage } from '@/constants/places';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
+const TOKEN_KEY = 'admin_token';
+
+const getAuthHeaders = () => ({
+  headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY) || ''}` },
+});
 
 const CATEGORIES = ['Carpark Sheltered (Aircon)', 'Carpark Sheltered (No Aircon)', 'Carpark (No Shelter)', 'Walking Distance'];
 const CRAVING_OPTIONS = [
@@ -35,7 +40,7 @@ async function uploadImage(file) {
   if (!blob) throw new Error('Image processing failed');
   const formData = new FormData();
   formData.append('file', blob, file.name || 'image.jpg');
-  const { data } = await axios.post(`${API}/admin/upload`, formData);
+  const { data } = await axios.post(`${API}/admin/upload`, formData, getAuthHeaders());
   return data.url; // relative path like /api/files/...
 }
 
@@ -66,7 +71,7 @@ function ImageEditModal({ place, onSave, onClose }) {
     if (!pendingUrl || saving) return;
     setSaving(true);
     try {
-      await axios.put(`${API}/admin/places/${place.id}/image`, { imageUrl: pendingUrl });
+      await axios.put(`${API}/admin/places/${place.id}/image`, { imageUrl: pendingUrl }, getAuthHeaders());
       onSave(place.id, pendingUrl);
       toast.success(`${place.name} photo updated!`);
       onClose();
@@ -154,10 +159,10 @@ function PlaceForm({ place, onSave, onClose }) {
     setSaving(true);
     try {
       if (place?.id) {
-        await axios.put(`${API}/admin/places/${place.id}`, form);
+        await axios.put(`${API}/admin/places/${place.id}`, form, getAuthHeaders());
         toast.success('Place updated!');
       } else {
-        await axios.post(`${API}/admin/places`, form);
+        await axios.post(`${API}/admin/places`, form, getAuthHeaders());
         toast.success('New place added!');
       }
       onSave();
@@ -268,6 +273,87 @@ function PlaceForm({ place, onSave, onClose }) {
 
 // ---- Main Admin Panel ----
 export default function AdminPanel() {
+  const [isAuthenticated, setIsAuthenticated] = useState(
+    () => !!sessionStorage.getItem(TOKEN_KEY)
+  );
+  const [loginPwd, setLoginPwd] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const [logging, setLogging] = useState(false);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLogging(true);
+    setLoginError('');
+    try {
+      const { data } = await axios.post(`${API}/admin/auth`, { password: loginPwd });
+      sessionStorage.setItem(TOKEN_KEY, data.token);
+      setIsAuthenticated(true);
+    } catch {
+      setLoginError('Incorrect password. Try again.');
+    } finally {
+      setLogging(false);
+    }
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem(TOKEN_KEY);
+    setIsAuthenticated(false);
+    setLoginPwd('');
+  };
+
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-4" style={{ backgroundColor: '#FFF9F0' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
+          className="bg-white rounded-3xl p-8 shadow-xl w-full max-w-sm" data-testid="admin-login-modal">
+          <div className="text-center mb-7">
+            <div className="w-14 h-14 rounded-2xl bg-orange-50 flex items-center justify-center mx-auto mb-4">
+              <Lock size={26} className="text-[#FF5722]" />
+            </div>
+            <h1 style={{ fontFamily: 'Fredoka, sans-serif' }} className="text-3xl font-bold text-[#FF5722]">Admin Panel</h1>
+            <p className="text-gray-500 text-sm mt-1.5">Enter password to manage places</p>
+          </div>
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div className="relative">
+              <input
+                type={showPwd ? 'text' : 'password'}
+                value={loginPwd}
+                onChange={e => { setLoginPwd(e.target.value); setLoginError(''); }}
+                placeholder="Password"
+                autoFocus
+                className="w-full border-2 border-gray-200 rounded-2xl px-4 py-3 pr-11 text-sm focus:border-[#FF5722] outline-none transition-colors"
+                data-testid="admin-password-input"
+              />
+              <button type="button" onClick={() => setShowPwd(v => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            {loginError && (
+              <p className="text-red-500 text-xs font-semibold" data-testid="admin-login-error">{loginError}</p>
+            )}
+            <button type="submit" disabled={!loginPwd || logging}
+              className="w-full bg-[#FF5722] text-white rounded-2xl py-3 font-bold text-sm hover:bg-[#E64A19] disabled:opacity-40 transition-colors"
+              data-testid="admin-login-btn">
+              {logging ? 'Logging in...' : 'Login'}
+            </button>
+            <div className="text-center">
+              <Link to="/" className="text-xs text-gray-400 hover:text-gray-600 underline underline-offset-2">
+                Back to Makan Makan
+              </Link>
+            </div>
+          </form>
+        </motion.div>
+      </div>
+    );
+  }
+
+  return <AdminPanelContent onLogout={handleLogout} />;
+}
+
+// ---- Admin Panel Content (authenticated) ----
+function AdminPanelContent({ onLogout }) {
   const [customPlaces, setCustomPlaces] = useState([]);
   const [imageOverrides, setImageOverrides] = useState({});
   const [loading, setLoading] = useState(true);
@@ -285,6 +371,13 @@ export default function AdminPanel() {
     finally { setLoading(false); }
   }, []);
 
+  const handle401 = (err) => {
+    if (err?.response?.status === 401) {
+      sessionStorage.removeItem(TOKEN_KEY);
+      onLogout();
+      toast.error('Session expired. Please log in again.');
+    }
+  };
   useEffect(() => { fetchPlaces(); }, [fetchPlaces]);
 
   // Build unified list: static places (with overrides) + custom places
@@ -302,10 +395,10 @@ export default function AdminPanel() {
     if (!window.confirm('Delete this place? This cannot be undone.')) return;
     setDeletingId(placeId);
     try {
-      await axios.delete(`${API}/admin/places/${placeId}`);
+      await axios.delete(`${API}/admin/places/${placeId}`, getAuthHeaders());
       toast.success('Place removed!');
       fetchPlaces();
-    } catch { toast.error('Failed to delete.'); }
+    } catch (err) { handle401(err); toast.error('Failed to delete.'); }
     finally { setDeletingId(null); }
   };
 
@@ -336,6 +429,11 @@ export default function AdminPanel() {
             className="flex items-center gap-2 bg-[#FF5722] text-white rounded-2xl px-4 py-2.5 font-bold text-sm hover:bg-[#E64A19] transition-colors"
             data-testid="add-place-btn">
             <Plus size={16} /> Add New Place
+          </button>
+          <button onClick={onLogout}
+            className="text-xs text-gray-400 hover:text-gray-600 border border-gray-200 rounded-xl px-3 py-2 transition-colors"
+            data-testid="admin-logout-btn">
+            Logout
           </button>
         </div>
       </div>

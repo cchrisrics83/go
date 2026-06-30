@@ -38,11 +38,22 @@ export const ALL_PLACES = [
   { id: "tianfu_mala", name: "Tianfu Ren Jia Mala", category: "Walking Distance", aircon: false, shelter: "sheltered", cravings: ["chinese"], noCar: false, groupLargeOk: false, description: "Spicy Sichuan mala heaven! The ultimate mala experience right in the neighbourhood!", imageKey: "chinese" },
 ];
 
+// Places allowed for large groups (>6 pax)
+const LARGE_GROUP_IDS = new Set(['thaikha', 'teochew_mui', 'tiong_bharu_hdb', 'margaret_drive', 'quan_ji', 'kim_tian_kopitiam']);
+const ALL_PLACE_IDS = new Set(ALL_PLACES.map(p => p.id));
+
 export function filterPlaces(weather, hasCar, groupSize, allPlaces = ALL_PLACES) {
   let places = [...allPlaces];
 
   // Transport filter: each selection shows its own exclusive set
   places = places.filter(p => hasCar ? !p.noCar : p.noCar);
+
+  // Group size >6: static places must be in LARGE_GROUP_IDS; custom places need groupLargeOk
+  if (groupSize === 'large') {
+    places = places.filter(p =>
+      ALL_PLACE_IDS.has(p.id) ? LARGE_GROUP_IDS.has(p.id) : p.groupLargeOk === true
+    );
+  }
 
   // Weather hard filters
   if (weather === 'rainy') {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Car, PersonStanding, Sun, Cloud, CloudRain, Users, AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
+import { Car, PersonStanding, Sun, Cloud, CloudRain, Users, AlertCircle, CheckCircle, Loader2, RefreshCw } from 'lucide-react';
 
 const FilterButton = ({ active, onClick, icon: Icon, label, testId, disabled }) => (
   <button
@@ -19,7 +19,7 @@ const WEATHER_CONFIG = {
   rainy: { icon: CloudRain, label: 'Rainy', color: 'text-blue-500', bg: 'bg-blue-50 border-blue-100' },
 };
 
-export default function FilterPanel({ weather, weatherInfo, weatherLoading, hasCar, setHasCar, groupSize, setGroupSize, eligibleCount, filterError, disabled }) {
+export default function FilterPanel({ weather, weatherInfo, weatherLoading, onRefresh, hasCar, setHasCar, groupSize, setGroupSize, eligibleCount, filterError, disabled }) {
   const wc = WEATHER_CONFIG[weather] || WEATHER_CONFIG.cloudy;
   const WeatherIcon = wc.icon;
 
@@ -41,6 +41,15 @@ export default function FilterPanel({ weather, weatherInfo, weatherLoading, hasC
             )}
           </div>
           <span className="text-xs text-white bg-gray-400 px-2 py-0.5 rounded-full font-semibold flex-shrink-0">Auto</span>
+          <button
+            onClick={onRefresh}
+            disabled={weatherLoading}
+            title="Refresh weather"
+            data-testid="weather-refresh-btn"
+            className="flex-shrink-0 text-gray-400 hover:text-[#FF5722] disabled:opacity-40 transition-colors ml-1"
+          >
+            <RefreshCw size={14} className={weatherLoading ? 'animate-spin' : ''} />
+          </button>
         </div>
       </div>
 
