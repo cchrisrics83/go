@@ -87,9 +87,23 @@ export default function History() {
                                         {new Date(m.created_at).toLocaleString()}
                                     </p>
                                     <h3 className="font-serif text-xl text-brand-ink mt-1">
-                                        {m.days} day{m.days > 1 ? "s" : ""} · {(m.plan?.length || 0) * 4}{" "}
-                                        dishes
+                                        {m.days} day{m.days > 1 ? "s" : ""} ·{" "}
+                                        {(m.plan?.length || 0) * 4} dishes
                                     </h3>
+                                    {m.status && m.status !== "ready" && (
+                                        <span
+                                            className={`mt-2 inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-bold px-2 py-1 rounded-full ${
+                                                m.status === "pending"
+                                                    ? "bg-brand-mustard/20 text-brand-mustard"
+                                                    : "bg-brand-terracotta/15 text-brand-terracotta"
+                                            }`}
+                                        >
+                                            {m.status === "pending" ? (
+                                                <Loader2 className="w-3 h-3 animate-spin" />
+                                            ) : null}
+                                            {m.status}
+                                        </span>
+                                    )}
                                 </div>
                                 <button
                                     type="button"

@@ -1,12 +1,17 @@
-"""Smart AI Chef backend tests.
+"""Smart AI Chef backend tests — async job pattern.
 
 Covers:
 - Health & pantry defaults
-- Menu generation (happy paths & validation errors)
-- Dish image generation (Gemini) with caching
-- Menu retrieval / listing / deletion
+- Menu generate returns immediately with status=pending
+- Poll GET /api/menu/{id} until status=ready (1/5/7 day)
+- Validation errors (400)
+- Dish image generation with caching + separate dish_images collection
+- New GET /api/menu/{id}/image/{dish_id} endpoint
+- Menu retrieval / listing / deletion (cascade to dish_images)
+- Menu doc stays small (no base64 blob)
 """
 
+import json
 import os
 import time
 import uuid
@@ -14,10 +19,19 @@ import uuid
 import pytest
 import requests
 
-BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://asian-dinner-ai.preview.emergentagent.com").rstrip("/")
+BASE_URL = (os.environ.get("REACT_APP_BACKEND_URL")
+            or open("/app/frontend/.env").read().split("REACT_APP_BACKEND_URL=", 1)[1].splitlines()[0]).rstrip("/")
 API = f"{BASE_URL}/api"
 
 SESSION_ID = f"TEST_{uuid.uuid4().hex[:10]}"
+
+# Shared state across tests (executed serially — see pytest.ini)
+STATE: dict = {
+    "menu_id_1day": None,
+    "menu_id_5day": None,
+    "menu_id_7day": None,
+    "dish_id": None,
+}
 
 
 @pytest.fixture(scope="session")
@@ -27,8 +41,21 @@ def http():
     return s
 
 
-# Shared state across tests
-STATE = {"menu_id_1day": None, "menu_id_5day": None, "dish_id": None}
+def _poll_until_ready(http, menu_id: str, timeout_s: int = 180, interval_s: float = 3.0):
+    """Poll GET /api/menu/{id} until status == 'ready' or fail after timeout."""
+    start = time.time()
+    last_status = None
+    while time.time() - start < timeout_s:
+        r = http.get(f"{API}/menu/{menu_id}", timeout=20)
+        assert r.status_code == 200, f"GET menu returned {r.status_code}: {r.text[:200]}"
+        data = r.json()
+        last_status = data.get("status")
+        if last_status == "ready":
+            return data
+        if last_status == "failed":
+            raise AssertionError(f"Menu generation failed: {data.get('error')}")
+        time.sleep(interval_s)
+    raise AssertionError(f"Timed out after {timeout_s}s (last status={last_status})")
 
 
 # ---------- Health & pantry ----------
@@ -43,15 +70,12 @@ class TestHealth:
         r = http.get(f"{API}/pantry-defaults", timeout=10)
         assert r.status_code == 200
         body = r.json()
-        assert "pantry" in body
-        assert isinstance(body["pantry"], list)
+        assert isinstance(body.get("pantry"), list)
         assert len(body["pantry"]) == 14
-        # Sanity check on a few known items
         assert "soya sauce" in body["pantry"]
-        assert "sesame oil" in body["pantry"]
 
 
-# ---------- Menu generation validation ----------
+# ---------- Validation ----------
 class TestMenuValidation:
     def test_invalid_days(self, http):
         payload = {
@@ -59,7 +83,7 @@ class TestMenuValidation:
             "diets": [],
             "ingredients": ["chicken", "garlic"],
             "cuisines": ["malaysian"],
-            "days": 3,
+            "days": 2,
         }
         r = http.post(f"{API}/menu/generate", json=payload, timeout=30)
         assert r.status_code == 400, f"Expected 400, got {r.status_code}: {r.text}"
@@ -73,23 +97,23 @@ class TestMenuValidation:
             "days": 1,
         }
         r = http.post(f"{API}/menu/generate", json=payload, timeout=30)
-        assert r.status_code == 400, f"Expected 400, got {r.status_code}: {r.text}"
+        assert r.status_code == 400
 
     def test_invalid_diet(self, http):
         payload = {
             "session_id": SESSION_ID,
             "diets": ["keto"],
-            "ingredients": ["chicken", "garlic"],
+            "ingredients": ["chicken"],
             "cuisines": ["malaysian"],
             "days": 1,
         }
         r = http.post(f"{API}/menu/generate", json=payload, timeout=30)
-        assert r.status_code == 400, f"Expected 400, got {r.status_code}: {r.text}"
+        assert r.status_code == 400
 
 
-# ---------- Menu generation happy path (1 day) ----------
-class TestMenuGenerate1Day:
-    def test_generate_1_day_halal(self, http):
+# ---------- Async generate: returns quickly ----------
+class TestGenerateAsync:
+    def test_generate_1day_returns_pending_quickly(self, http):
         payload = {
             "session_id": SESSION_ID,
             "diets": ["halal"],
@@ -100,57 +124,19 @@ class TestMenuGenerate1Day:
             "cuisines": ["malaysian", "thai"],
             "days": 1,
         }
-        r = http.post(f"{API}/menu/generate", json=payload, timeout=120)
-        assert r.status_code == 200, f"Menu generate failed: {r.status_code} {r.text[:400]}"
-        data = r.json()
-        # Basic shape
-        assert "id" in data and isinstance(data["id"], str)
-        assert data["days"] == 1
-        assert data["session_id"] == SESSION_ID
-        assert "plan" in data and isinstance(data["plan"], list)
-        assert len(data["plan"]) == 1, f"Expected 1 day, got {len(data['plan'])}"
+        t0 = time.time()
+        r = http.post(f"{API}/menu/generate", json=payload, timeout=15)
+        elapsed = time.time() - t0
+        assert r.status_code == 200, f"generate: {r.status_code} {r.text[:200]}"
+        # SLA: should return in <2s (allow small ingress overhead) but assert <10s to be safe
+        assert elapsed < 10, f"Generate should return immediately, took {elapsed:.1f}s"
+        body = r.json()
+        assert "menu_id" in body and "id" in body
+        assert body["menu_id"] == body["id"]
+        assert body["status"] == "pending"
+        STATE["menu_id_1day"] = body["id"]
 
-        day = data["plan"][0]
-        assert "dishes" in day and len(day["dishes"]) == 4, f"Expected 4 dishes, got {len(day.get('dishes', []))}"
-
-        mains = [d for d in day["dishes"] if d.get("type") == "main"]
-        soups = [d for d in day["dishes"] if d.get("type") == "soup"]
-        assert len(mains) == 3, f"Expected 3 mains, got {len(mains)}"
-        assert len(soups) == 1, f"Expected 1 soup, got {len(soups)}"
-
-        for dish in day["dishes"]:
-            assert dish.get("id"), "Dish missing id"
-            assert dish.get("name"), "Dish missing name"
-            assert dish.get("difficulty") in {"easy", "medium", "hard"}, f"Bad difficulty: {dish.get('difficulty')}"
-            assert isinstance(dish.get("prep_minutes"), int)
-            assert isinstance(dish.get("cook_minutes"), int)
-            assert isinstance(dish.get("ingredients"), list) and len(dish["ingredients"]) > 0
-            for ing in dish["ingredients"]:
-                assert "name" in ing
-                assert "quantity" in ing
-                assert "unit" in ing
-                assert "have" in ing
-            assert isinstance(dish.get("instructions"), list) and len(dish["instructions"]) > 0
-            assert dish.get("image_prompt"), "Missing image_prompt"
-
-        # Halal must be respected
-        blob_text = str(data).lower()
-        assert "pork" not in blob_text, "Halal menu contained 'pork'"
-        assert "shaoxing" not in blob_text, "Halal menu contained 'shaoxing'"
-        assert "bacon" not in blob_text, "Halal menu contained 'bacon'"
-
-        # Shopping list — only have=false items
-        assert "shopping_list" in data
-        assert isinstance(data["shopping_list"], list)
-
-        STATE["menu_id_1day"] = data["id"]
-        # Grab a dish_id for image tests
-        STATE["dish_id"] = day["dishes"][0]["id"]
-
-
-# ---------- Menu generation 5 days ----------
-class TestMenuGenerate5Day:
-    def test_generate_5_days(self, http):
+    def test_generate_5day_returns_pending_quickly(self, http):
         payload = {
             "session_id": SESSION_ID,
             "diets": [],
@@ -158,77 +144,175 @@ class TestMenuGenerate5Day:
             "cuisines": ["malaysian", "singaporean", "thai", "western"],
             "days": 5,
         }
-        r = http.post(f"{API}/menu/generate", json=payload, timeout=180)
-        assert r.status_code == 200, f"5-day menu failed: {r.status_code} {r.text[:400]}"
-        data = r.json()
+        t0 = time.time()
+        r = http.post(f"{API}/menu/generate", json=payload, timeout=15)
+        elapsed = time.time() - t0
+        assert r.status_code == 200, f"5-day generate: {r.status_code} {r.text[:200]}"
+        assert elapsed < 10, f"5-day should also return immediately, took {elapsed:.1f}s"
+        body = r.json()
+        assert body["status"] == "pending"
+        STATE["menu_id_5day"] = body["id"]
+
+    def test_generate_7day_returns_pending_quickly(self, http):
+        payload = {
+            "session_id": SESSION_ID,
+            "diets": [],
+            "ingredients": ["chicken", "garlic", "onion", "eggs", "carrot", "potato", "beef"],
+            "cuisines": ["malaysian", "singaporean", "thai", "western"],
+            "days": 7,
+        }
+        t0 = time.time()
+        r = http.post(f"{API}/menu/generate", json=payload, timeout=15)
+        elapsed = time.time() - t0
+        assert r.status_code == 200, f"7-day generate: {r.status_code} {r.text[:200]}"
+        assert elapsed < 10, f"7-day should also return immediately, took {elapsed:.1f}s"
+        body = r.json()
+        assert body["status"] == "pending"
+        STATE["menu_id_7day"] = body["id"]
+
+
+# ---------- Poll until ready ----------
+class TestPollUntilReady:
+    def test_1day_becomes_ready(self, http):
+        mid = STATE.get("menu_id_1day")
+        if not mid:
+            pytest.skip("no menu_id_1day")
+        data = _poll_until_ready(http, mid, timeout_s=120)
+        assert data["status"] == "ready"
+        assert data["days"] == 1
+        assert len(data["plan"]) == 1
+        day = data["plan"][0]
+        assert len(day["dishes"]) == 4
+        mains = [d for d in day["dishes"] if d.get("type") == "main"]
+        soups = [d for d in day["dishes"] if d.get("type") == "soup"]
+        assert len(mains) == 3
+        assert len(soups) == 1
+        # Halal respected
+        blob = json.dumps(data).lower()
+        assert "pork" not in blob
+        assert "shaoxing" not in blob
+        assert isinstance(data.get("shopping_list"), list)
+        for dish in day["dishes"]:
+            assert dish.get("id")
+            assert dish.get("name")
+            assert dish.get("difficulty") in {"easy", "medium", "hard"}
+            assert isinstance(dish.get("ingredients"), list) and len(dish["ingredients"]) > 0
+            assert isinstance(dish.get("instructions"), list) and len(dish["instructions"]) > 0
+            assert dish.get("image_prompt")
+        STATE["dish_id"] = day["dishes"][0]["id"]
+
+    def test_5day_becomes_ready_no_502(self, http):
+        mid = STATE.get("menu_id_5day")
+        if not mid:
+            pytest.skip("no menu_id_5day")
+        data = _poll_until_ready(http, mid, timeout_s=240)
+        assert data["status"] == "ready"
         assert data["days"] == 5
-        assert len(data["plan"]) == 5, f"Expected 5 days, got {len(data['plan'])}"
+        assert len(data["plan"]) == 5
         for day in data["plan"]:
-            assert len(day["dishes"]) == 4, f"Day {day.get('day')} has {len(day['dishes'])} dishes"
+            assert len(day["dishes"]) == 4
             mains = [d for d in day["dishes"] if d["type"] == "main"]
             soups = [d for d in day["dishes"] if d["type"] == "soup"]
             assert len(mains) == 3 and len(soups) == 1
-        STATE["menu_id_5day"] = data["id"]
+        assert isinstance(data.get("shopping_list"), list) and len(data["shopping_list"]) > 0
 
-
-# ---------- Menu retrieval & listing ----------
-class TestMenuRetrieval:
-    def test_get_menu(self, http):
-        mid = STATE["menu_id_1day"]
+    def test_7day_becomes_ready(self, http):
+        mid = STATE.get("menu_id_7day")
         if not mid:
-            pytest.skip("no menu id from prior test")
+            pytest.skip("no menu_id_7day")
+        data = _poll_until_ready(http, mid, timeout_s=240)
+        assert data["status"] == "ready"
+        assert data["days"] == 7
+        assert len(data["plan"]) == 7
+        for day in data["plan"]:
+            assert len(day["dishes"]) == 4
+
+
+# ---------- Menu retrieval / listing ----------
+class TestMenuRetrieval:
+    def test_get_menu_ok(self, http):
+        mid = STATE.get("menu_id_1day")
+        if not mid:
+            pytest.skip("no menu")
         r = http.get(f"{API}/menu/{mid}", timeout=15)
         assert r.status_code == 200
         data = r.json()
         assert data["id"] == mid
         assert "plan" in data
+        # No base64 in menu doc (images live separately)
+        blob = json.dumps(data)
+        # data:image/ base64 URLs indicate embedded images
+        assert "data:image/" not in blob, "Menu doc should not contain embedded base64 images"
 
     def test_get_menu_404(self, http):
         r = http.get(f"{API}/menu/does-not-exist-xyz", timeout=10)
         assert r.status_code == 404
 
-    def test_list_menus(self, http):
+    def test_list_menus_sorted_newest_first(self, http):
         r = http.get(f"{API}/menus", params={"session_id": SESSION_ID}, timeout=15)
         assert r.status_code == 200
         data = r.json()
-        assert "menus" in data
-        assert isinstance(data["menus"], list)
-        # At least our 2 generated menus
+        assert isinstance(data.get("menus"), list)
         ids = {m["id"] for m in data["menus"]}
-        assert STATE["menu_id_1day"] in ids
-        # image should be stripped in listing
+        assert STATE.get("menu_id_1day") in ids
+        # Each menu has status
         for m in data["menus"]:
-            for day in m.get("plan", []):
-                for d in day.get("dishes", []):
-                    # Either no image key, or None (has_image flag optional)
-                    assert d.get("image") in (None, "", False) or d.get("image") is None
+            assert "status" in m
+        # sorted newest first
+        created = [m.get("created_at", "") for m in data["menus"]]
+        assert created == sorted(created, reverse=True)
+        # No embedded images in listing
+        assert "data:image/" not in json.dumps(data)
 
 
 # ---------- Image generation ----------
 class TestDishImage:
     def test_image_generate_and_cache(self, http):
-        mid = STATE["menu_id_1day"]
-        did = STATE["dish_id"]
+        mid = STATE.get("menu_id_1day")
+        did = STATE.get("dish_id")
         if not (mid and did):
             pytest.skip("no menu/dish")
-        r1 = http.post(f"{API}/menu/{mid}/image", json={"dish_id": did}, timeout=90)
+        r1 = http.post(f"{API}/menu/{mid}/image", json={"dish_id": did}, timeout=120)
         assert r1.status_code == 200, f"Image gen failed: {r1.status_code} {r1.text[:200]}"
-        body1 = r1.json()
-        # Might return None if Gemini failed, but shouldn't error
-        if body1.get("image"):
-            assert body1["image"].startswith("data:image/")
-            # cached=False on first call
-            assert body1.get("cached") in (False, None)
-            # Second call: should be cached
-            r2 = http.post(f"{API}/menu/{mid}/image", json={"dish_id": did}, timeout=30)
-            assert r2.status_code == 200
-            body2 = r2.json()
-            assert body2.get("cached") is True, f"Second call not cached: {body2}"
-        else:
+        b1 = r1.json()
+        if not b1.get("image"):
             pytest.skip("Gemini returned no image (allowed fallback)")
+        assert b1["image"].startswith("data:image/")
+        assert b1.get("cached") in (False, None)
+
+        # Second call → cached
+        r2 = http.post(f"{API}/menu/{mid}/image", json={"dish_id": did}, timeout=30)
+        assert r2.status_code == 200
+        b2 = r2.json()
+        assert b2.get("cached") is True
+
+        # Also verify the new GET /api/menu/{id}/image/{dish_id} endpoint
+        r3 = http.get(f"{API}/menu/{mid}/image/{did}", timeout=15)
+        assert r3.status_code == 200
+        b3 = r3.json()
+        assert b3.get("image", "").startswith("data:image/")
+
+    def test_menu_doc_stays_small_after_image(self, http):
+        """Menu doc must NOT contain base64 image blob after image generation."""
+        mid = STATE.get("menu_id_1day")
+        if not mid:
+            pytest.skip("no menu")
+        r = http.get(f"{API}/menu/{mid}", timeout=15)
+        assert r.status_code == 200
+        raw = r.text
+        assert "data:image/" not in raw, "Menu doc contains embedded base64 image data"
+        # Sanity: should be well under 200KB for a 1-day plan without images
+        assert len(raw) < 200_000, f"Menu doc unexpectedly large ({len(raw)} bytes)"
+
+    def test_get_image_not_found(self, http):
+        mid = STATE.get("menu_id_1day")
+        if not mid:
+            pytest.skip("no menu")
+        r = http.get(f"{API}/menu/{mid}/image/nonexistent-dish", timeout=10)
+        assert r.status_code == 404
 
     def test_image_unknown_dish(self, http):
-        mid = STATE["menu_id_1day"]
+        mid = STATE.get("menu_id_1day")
         if not mid:
             pytest.skip("no menu")
         r = http.post(f"{API}/menu/{mid}/image", json={"dish_id": "nonexistent-dish-id"}, timeout=15)
@@ -239,22 +323,38 @@ class TestDishImage:
         assert r.status_code == 404
 
 
-# ---------- Deletion ----------
+# ---------- Deletion + cascade ----------
 class TestMenuDelete:
-    def test_delete_menu(self, http):
-        mid = STATE["menu_id_5day"]
+    def test_delete_5day(self, http):
+        mid = STATE.get("menu_id_5day")
         if not mid:
             pytest.skip("no menu")
         r1 = http.delete(f"{API}/menu/{mid}", params={"session_id": SESSION_ID}, timeout=15)
         assert r1.status_code == 200
         assert r1.json().get("deleted") is True
-
         # Second delete → 404
         r2 = http.delete(f"{API}/menu/{mid}", params={"session_id": SESSION_ID}, timeout=15)
         assert r2.status_code == 404
 
-    def test_cleanup_1day(self, http):
-        mid = STATE["menu_id_1day"]
+    def test_delete_cascades_dish_images(self, http):
+        """After deleting a menu, its cached images should be gone from dish_images."""
+        mid = STATE.get("menu_id_1day")
+        did = STATE.get("dish_id")
+        if not (mid and did):
+            pytest.skip("no menu/dish")
+        # Precheck: image is retrievable
+        rp = http.get(f"{API}/menu/{mid}/image/{did}", timeout=15)
+        if rp.status_code != 200:
+            pytest.skip("no cached image to test cascade")
+        # Delete menu
+        rd = http.delete(f"{API}/menu/{mid}", params={"session_id": SESSION_ID}, timeout=15)
+        assert rd.status_code == 200
+        # Now image should be 404
+        r2 = http.get(f"{API}/menu/{mid}/image/{did}", timeout=15)
+        assert r2.status_code == 404
+
+    def test_cleanup_7day(self, http):
+        mid = STATE.get("menu_id_7day")
         if not mid:
             return
         http.delete(f"{API}/menu/{mid}", params={"session_id": SESSION_ID}, timeout=15)

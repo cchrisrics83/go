@@ -9,6 +9,7 @@ Endpoints:
 - GET  /api/health              Health check
 """
 
+import asyncio
 import base64
 import json
 import logging
@@ -111,6 +112,8 @@ class Menu(BaseModel):
     provided_ingredients: List[str]
     plan: List[DayPlan]
     shopping_list: List[dict]  # [{name, quantity, unit, category}]
+    status: str = "pending"  # pending | ready | failed
+    error: Optional[str] = None
 
 
 class ImageRequest(BaseModel):
@@ -292,25 +295,43 @@ async def pantry_defaults():
 async def generate_menu(req: MenuGenerateRequest):
     _validate_generate(req)
 
+    # Create a pending menu doc first, return immediately, generate in background.
+    menu = Menu(
+        session_id=req.session_id,
+        diets=req.diets,
+        cuisines=req.cuisines,
+        days=req.days,
+        provided_ingredients=req.ingredients,
+        plan=[],
+        shopping_list=[],
+        status="pending",
+    )
+    doc = menu.model_dump()
+    await db.menus.insert_one(doc)
+
+    asyncio.create_task(_run_generation(menu.id, req))
+
+    return {"menu_id": menu.id, "id": menu.id, "status": "pending"}
+
+
+async def _run_generation(menu_id: str, req: MenuGenerateRequest) -> None:
     system = _system_prompt()
     user = _user_prompt(req)
-
     try:
         raw = await _call_claude(system, user)
-    except Exception as exc:
-        logger.exception("Claude call failed")
-        raise HTTPException(status_code=502, detail=f"Recipe generator failed: {exc}") from exc
-
-    try:
         parsed = _extract_json(raw)
-    except Exception as exc:
-        logger.error("Failed to parse Claude response: %s", raw[:400])
-        raise HTTPException(status_code=502, detail=f"Model returned invalid JSON: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Generation failed for menu %s", menu_id)
+        await db.menus.update_one(
+            {"id": menu_id},
+            {"$set": {"status": "failed", "error": str(exc)[:400]}},
+        )
+        return
 
     plan_data = parsed.get("plan", [])
     shopping = parsed.get("shopping_list", [])
 
-    day_plans: List[DayPlan] = []
+    day_plans: List[dict] = []
     for day_entry in plan_data:
         dishes = []
         for d in day_entry.get("dishes", []):
@@ -326,28 +347,26 @@ async def generate_menu(req: MenuGenerateRequest):
                 tips=d.get("tips"),
                 image_prompt=d.get("image_prompt"),
             )
-            dishes.append(dish)
+            dishes.append(dish.model_dump())
         day_plans.append(
-            DayPlan(
-                day=int(day_entry.get("day", len(day_plans) + 1)),
-                label=day_entry.get("label", f"Day {len(day_plans) + 1}"),
-                dishes=dishes,
-            )
+            {
+                "day": int(day_entry.get("day", len(day_plans) + 1)),
+                "label": day_entry.get("label", f"Day {len(day_plans) + 1}"),
+                "dishes": dishes,
+            }
         )
 
-    menu = Menu(
-        session_id=req.session_id,
-        diets=req.diets,
-        cuisines=req.cuisines,
-        days=req.days,
-        provided_ingredients=req.ingredients,
-        plan=day_plans,
-        shopping_list=shopping,
+    await db.menus.update_one(
+        {"id": menu_id},
+        {
+            "$set": {
+                "status": "ready",
+                "plan": day_plans,
+                "shopping_list": shopping,
+                "error": None,
+            }
+        },
     )
-
-    doc = menu.model_dump()
-    await db.menus.insert_one(doc)
-    return menu.model_dump()
 
 
 @api_router.post("/menu/{menu_id}/image")
@@ -368,23 +387,47 @@ async def generate_dish_image(menu_id: str, body: ImageRequest):
     if not target:
         raise HTTPException(status_code=404, detail="Dish not found in menu")
 
-    if target.get("image"):
-        return {"image": target["image"], "cached": True}
+    # Cached in the separate dish_images collection
+    cached = await db.dish_images.find_one(
+        {"menu_id": menu_id, "dish_id": body.dish_id}, {"_id": 0, "data_url": 1}
+    )
+    if cached and cached.get("data_url"):
+        return {"image": cached["data_url"], "cached": True}
 
     prompt = target.get("image_prompt") or target.get("name", "an appetising home-cooked dish")
     data_url = await _generate_image(prompt)
     if not data_url:
         return {"image": None, "cached": False}
 
-    # Persist back into the menu doc — mutate in-Python then replace
-    for day in menu.get("plan", []):
-        for dish in day.get("dishes", []):
-            if dish.get("id") == body.dish_id:
-                dish["image"] = data_url
+    await db.dish_images.update_one(
+        {"menu_id": menu_id, "dish_id": body.dish_id},
+        {
+            "$set": {
+                "menu_id": menu_id,
+                "dish_id": body.dish_id,
+                "data_url": data_url,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+        },
+        upsert=True,
+    )
+    # Mark on menu doc for quick lookup (no data stored here)
     await db.menus.update_one(
-        {"id": menu_id}, {"$set": {"plan": menu["plan"]}}
+        {"id": menu_id, "plan.dishes.id": body.dish_id},
+        {"$set": {"plan.$[d].dishes.$[dish].has_image": True}},
+        array_filters=[{"d.dishes.id": body.dish_id}, {"dish.id": body.dish_id}],
     )
     return {"image": data_url, "cached": False}
+
+
+@api_router.get("/menu/{menu_id}/image/{dish_id}")
+async def get_dish_image(menu_id: str, dish_id: str):
+    doc = await db.dish_images.find_one(
+        {"menu_id": menu_id, "dish_id": dish_id}, {"_id": 0, "data_url": 1}
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="Image not found")
+    return {"image": doc["data_url"]}
 
 
 @api_router.get("/menu/{menu_id}")
@@ -401,13 +444,6 @@ async def list_menus(session_id: str, limit: int = 20):
         raise HTTPException(status_code=400, detail="session_id required")
     cursor = db.menus.find({"session_id": session_id}, {"_id": 0}).sort("created_at", -1).limit(limit)
     items = await cursor.to_list(length=limit)
-    # Strip image data URLs from listing to keep payload small
-    for m in items:
-        for day in m.get("plan", []):
-            for d in day.get("dishes", []):
-                if d.get("image"):
-                    d["has_image"] = True
-                    d["image"] = None
     return {"menus": items}
 
 
@@ -416,6 +452,7 @@ async def delete_menu(menu_id: str, session_id: str):
     result = await db.menus.delete_one({"id": menu_id, "session_id": session_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Menu not found")
+    await db.dish_images.delete_many({"menu_id": menu_id})
     return {"deleted": True}
 
 

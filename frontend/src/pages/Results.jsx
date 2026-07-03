@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import DishCard from "@/components/DishCard";
-import { getMenu, generateDishImage } from "@/lib/api";
+import { getMenu, generateDishImage, pollMenu } from "@/lib/api";
 
 const DIET_LABEL = {
     halal: "Halal",
@@ -38,15 +38,24 @@ export default function Results() {
         (async () => {
             setLoading(true);
             try {
-                const m = await getMenu(menuId);
+                // First fetch
+                let m = await getMenu(menuId);
                 if (!alive) return;
                 setMenu(m);
-                // Kick off image generation sequentially in the background
-                await triggerImages(m, alive, (updater) => {
+                // If still pending, poll until ready
+                if (m.status !== "ready") {
+                    setLoading(true);
+                    m = await pollMenu(menuId, { intervalMs: 3000, timeoutMs: 240_000 });
+                    if (!alive) return;
+                    setMenu(m);
+                }
+                setLoading(false);
+                // Then kick off images in parallel with concurrency 2
+                await triggerImages(m, () => alive, (updater) => {
                     if (alive) setMenu(updater);
                 }, setImgLoading);
             } catch (e) {
-                if (alive) setError(e?.response?.data?.detail || "Failed to load menu");
+                if (alive) setError(e?.response?.data?.detail || e.message || "Failed to load menu");
             } finally {
                 if (alive) setLoading(false);
             }
@@ -79,25 +88,33 @@ export default function Results() {
         }
     };
 
-    if (loading && !menu) {
+    if (loading && (!menu || menu.status !== "ready")) {
         return (
             <AppShell>
                 <div className="py-32 flex flex-col items-center justify-center text-center">
                     <div className="w-14 h-14 rounded-full bg-brand-tint flex items-center justify-center">
                         <Loader2 className="w-6 h-6 text-brand-terracotta animate-spin" />
                     </div>
-                    <p className="mt-4 text-brand-gray">Loading your menu…</p>
+                    <h2 className="font-serif text-2xl md:text-3xl text-brand-ink mt-6 max-w-md">
+                        Chef is plating your menu…
+                    </h2>
+                    <p className="mt-2 text-sm text-brand-gray max-w-sm">
+                        Designing dishes, balancing flavours and building the shopping list. This takes
+                        20–90 seconds depending on the plan length.
+                    </p>
                 </div>
             </AppShell>
         );
     }
 
-    if (error || !menu) {
+    if (error || !menu || menu.status === "failed") {
         return (
             <AppShell>
                 <div className="py-32 text-center">
-                    <p className="font-serif text-3xl text-brand-ink">Menu not found</p>
-                    <p className="text-brand-gray mt-2">{error}</p>
+                    <p className="font-serif text-3xl text-brand-ink">
+                        {menu?.status === "failed" ? "Menu generation failed" : "Menu not found"}
+                    </p>
+                    <p className="text-brand-gray mt-2">{error || menu?.error}</p>
                     <Link
                         to="/"
                         className="mt-6 inline-flex items-center gap-2 h-12 px-6 rounded-full bg-brand-terracotta text-white font-medium"
@@ -339,31 +356,44 @@ function ShoppingList({ menu, onCopy }) {
     );
 }
 
-async function triggerImages(menu, aliveFn, setMenu, setImgLoading) {
+async function triggerImages(menu, isAlive, setMenu, setImgLoading) {
     if (!menu?.plan) return;
+    // Flatten all dishes into a queue
+    const queue = [];
     for (const day of menu.plan) {
         for (const dish of day.dishes) {
-            if (!aliveFn) return;
-            if (dish.image) continue;
+            if (!dish.image) queue.push(dish);
+        }
+    }
+    const CONCURRENCY = 2;
+    let cursor = 0;
+
+    const applyImage = (dishId, url) => {
+        setMenu((prev) => {
+            if (!prev) return prev;
+            return {
+                ...prev,
+                plan: prev.plan.map((d) => ({
+                    ...d,
+                    dishes: d.dishes.map((x) =>
+                        x.id === dishId ? { ...x, image: url } : x
+                    ),
+                })),
+            };
+        });
+    };
+
+    const worker = async () => {
+        while (isAlive()) {
+            const idx = cursor++;
+            if (idx >= queue.length) break;
+            const dish = queue[idx];
             setImgLoading((s) => ({ ...s, [dish.id]: true }));
             try {
                 const url = await generateDishImage(menu.id, dish.id);
-                if (url) {
-                    setMenu((prev) => {
-                        if (!prev) return prev;
-                        return {
-                            ...prev,
-                            plan: prev.plan.map((d) => ({
-                                ...d,
-                                dishes: d.dishes.map((x) =>
-                                    x.id === dish.id ? { ...x, image: url } : x
-                                ),
-                            })),
-                        };
-                    });
-                }
+                if (url && isAlive()) applyImage(dish.id, url);
             } catch {
-                // ignore individual image failures
+                // ignore individual failures
             } finally {
                 setImgLoading((s) => {
                     const next = { ...s };
@@ -372,7 +402,9 @@ async function triggerImages(menu, aliveFn, setMenu, setImgLoading) {
                 });
             }
         }
-    }
+    };
+
+    await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
 }
 
 function buildShareableText(menu) {

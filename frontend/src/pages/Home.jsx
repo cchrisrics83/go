@@ -114,8 +114,8 @@ export default function Home() {
                 days,
             };
             const menu = await generateMenu(payload);
-            toast.success("Menu ready — let's cook!");
-            navigate(`/menu/${menu.id}`);
+            toast.success("Chef is plating — hang tight!");
+            navigate(`/menu/${menu.id || menu.menu_id}`);
         } catch (err) {
             const detail = err?.response?.data?.detail || err.message || "Failed to generate menu";
             toast.error(detail);

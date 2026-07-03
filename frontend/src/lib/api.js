@@ -7,7 +7,23 @@ const http = axios.create({ baseURL: API, timeout: 120_000 });
 
 export async function generateMenu(payload) {
     const { data } = await http.post("/menu/generate", payload);
-    return data;
+    return data; // { menu_id, id, status }
+}
+
+export async function pollMenu(menuId, { intervalMs = 3000, timeoutMs = 240_000 } = {}) {
+    const start = Date.now();
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+        const menu = await getMenu(menuId);
+        if (menu.status === "ready") return menu;
+        if (menu.status === "failed") {
+            throw new Error(menu.error || "Menu generation failed");
+        }
+        if (Date.now() - start > timeoutMs) {
+            throw new Error("Timed out waiting for menu");
+        }
+        await new Promise((r) => setTimeout(r, intervalMs));
+    }
 }
 
 export async function getMenu(menuId) {
